@@ -2,6 +2,7 @@
 import type { Expense } from '../domain/expense.ts';
 import type { Group, Weight } from '../domain/group.ts';
 import type { Edit } from '../domain/patch.ts';
+import type { Sequel, Trip } from './usage.ts';
 
 /** Hora actual en milisegundos. */
 export interface Clock { now(): number; }
@@ -27,8 +28,8 @@ export interface ExpenseRecord extends Expense { deleted: boolean; weights: Weig
 /** Un renglón del historial. `id` es el de la orden que lo causó. `title`, el nombre del gasto en ese momento. */
 export interface Change { id: string; seq: number; at: number; actor: Actor; type: string; expense: string | null; title: string; edits: Edit[]; undoes: string | null; }
 
-/** Lo que cada uno elige para sí. `help`: ya ha visto la ayuda. */
-export interface Prefs { theme?: string | undefined; help?: boolean | undefined; }
+/** Lo que cada uno elige para sí. `help`: ya ha visto la ayuda. `usage`: a falso, no quiere que se mida cómo usa la aplicación. */
+export interface Prefs { theme?: string | undefined; help?: boolean | undefined; usage?: boolean | undefined; }
 export interface User { id: string; username: string; displayName: string; passwordHash: string; role: 'admin' | 'user'; disabled: boolean; createdAt: number; prefs: Prefs; }
 /** Un navegador que ha entrado. `user` a `null`: invitado. */
 export interface Session { id: string; digest: string; user: string | null; expiresAt: number; }
@@ -75,4 +76,20 @@ export interface Tx {
 export interface Store {
   /** Lo que haga `fn` se guarda entero o no se guarda nada. Las operaciones van de una en una y nadie ve otra a medias. */
   atomic<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
+/** Un recorrido guardado. */
+export type StoredTrip = Trip & { after: Sequel['after'] | null };
+/** Lo que queda de un día cuando se borra el detalle. `fixed`: cuántos se deshicieron o corrigieron enseguida. */
+export interface UsageTotal { day: string; type: Trip['type']; device: Trip['device']; input: Trip['input']; version: string; result: Trip['result']; n: number; ms: number; taps: number; fixed: number; }
+/** Medición de uso. Aparte de `Store`: si falla, no puede estorbar a un gasto. */
+export interface UsageLog {
+  count(): Promise<number>;
+  /** De un mismo recorrido se queda la versión más larga: puede llegar antes de haber terminado. Devuelve cuántos ha guardado. */
+  save(trips: readonly Trip[], sequels: readonly Sequel[]): Promise<number>;
+  /** Pasa a totales los anteriores a `day` y borra el detalle, todo o nada. */
+  fold(day: string): Promise<number>;
+  /** Desde ese día, por orden de día. */
+  trips(from: string): Promise<StoredTrip[]>;
+  totals(): Promise<UsageTotal[]>;
 }

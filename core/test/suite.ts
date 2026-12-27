@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import type { Command, Result } from '../application/contract.ts';
 import { ConflictError, NotFoundError } from '../application/errors.ts';
 import { buildGroup, groupService } from '../application/groups.ts';
-import type { Actor, Change, ExpenseRecord, Store, User } from '../application/ports.ts';
+import type { Actor, Change, ExpenseRecord, Store, UsageLog, User } from '../application/ports.ts';
+import type { Trip } from '../application/usage.ts';
 import { RuleError } from '../domain/rule.ts';
 
 export const GROUP = 'grupo-de-prueba-0000001', ANA: Actor = { id: 'ana', name: 'Ana', member: 'ana' }, LUIS: Actor = { id: 'luis', name: 'Luis', member: 'luis' };
@@ -100,5 +101,23 @@ export function storeSuite(name: string, open: () => Store): void {
     const t = await scene(open()); await t.dinner(); await t.run({ type: 'expense.edit', expense: 'cena', changes: { title: 'Comida', items: [{ id: 'cena-vino', amount: 2000 }] } }, LUIS);
     const [last] = (await t.app.history(GROUP)).changes; assert.equal(last!.actor.name, 'Luis'); assert.ok(last!.at > 1000); assert.equal(last!.expense, 'cena'); assert.equal(last!.title, 'Comida');
     assert.deepEqual(last!.edits, [{ path: ['title'], before: 'Cena', after: 'Comida' }, { path: ['items', 'cena-vino', 'amount'], before: 1800, after: 2000 }]);
+  });
+}
+
+export const TRIP: Trip = { type: 'expense', id: 'recorrido-de-prueba-01', day: '2026-12-27', device: 'phone', input: 'touch', theme: 'auto', version: '2026.12.27', online: true, ms: 5000, result: 'saved', steps: [{ c: 'digit', a: 'tap', t: 10, n: 3 }, { c: 'save', a: 'error', t: 20, n: 1 }, { c: 'save', a: 'tap', t: 30, n: 1 }] };
+/** Lo mismo para la medición de uso. */
+export function usageSuite(name: string, open: () => UsageLog): void {
+  const it = (what: string, fn: () => Promise<void>) => test(`${name}, medición: ${what}`, fn), id = (n: number) => `recorrido-de-prueba-0${n}`, at = (n: number, x: Partial<Trip> = {}) => ({ ...TRIP, id: id(n), ...x }) as Trip;
+  it('repetir no duplica, y de un mismo recorrido queda la versión más larga', async () => {
+    const l = open(); assert.equal(await l.save([at(1, { ms: 100, result: 'abandoned', steps: [] }), at(2)], []), 2); assert.equal(await l.save([at(2)], []), 0); assert.equal(await l.save([at(1, { input: 'keyboard' })], []), 1); assert.equal(await l.save([at(1, { ms: 200, result: 'abandoned' }), { ...at(1, { ms: 9000, result: 'looked', steps: [] }), type: 'ticket' } as Trip], []), 0);
+    assert.equal(await l.count(), 2); assert.deepEqual(await l.trips('2026-01-01'), [{ ...at(1, { input: 'keyboard' }), after: null }, { ...at(2), after: null }]);
+  });
+  it('lo que pasó después se anota una sola vez, aunque llegue junto', async () => {
+    const l = open(); assert.equal(await l.save([at(1)], [{ id: id(1), after: 'undone' }, { id: id(1), after: 'corrected' }, { id: id(9), after: 'undone' }]), 2); await l.save([at(1, { ms: 6000 })], []); assert.deepEqual((await l.trips('2026-12-27')).map((t) => [t.ms, t.after]), [[6000, 'undone']]); assert.deepEqual(await l.trips('2026-12-28'), []);
+  });
+  it('lo antiguo queda en totales por día, y se suma a lo que ya hubiera', async () => {
+    const l = open(), old = { day: '2026-06-01' }, sum = { ...old, type: 'expense', device: 'phone', input: 'touch', version: '2026.12.27' }; await l.save([at(1, old), at(2, { ...old, ms: 7000 }), at(3, { ...old, result: 'cancelled' }), at(4)], [{ id: id(2), after: 'corrected' }]);
+    assert.equal(await l.fold('2026-06-02'), 3); assert.equal(await l.fold('2026-06-02'), 0); assert.equal(await l.count(), 1); assert.deepEqual(await l.totals(), [{ ...sum, result: 'cancelled', n: 1, ms: 5000, taps: 4, fixed: 0 }, { ...sum, result: 'saved', n: 2, ms: 12000, taps: 8, fixed: 1 }]);
+    await l.save([at(5, old)], []); assert.equal(await l.fold('2026-06-02'), 1); assert.deepEqual((await l.totals()).map((t) => [t.result, t.n, t.taps]), [['cancelled', 1, 4], ['saved', 3, 12]]);
   });
 }

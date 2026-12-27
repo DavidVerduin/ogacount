@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import { THEMES } from '../src/app/core/themes';
 import { a11y, bigText, errorsOf, fits, shot } from './helpers';
 import { call, enter, newGroup, stranger, uid } from './scene';
@@ -35,6 +35,12 @@ test('al volver dice cuántos cambios han hecho otros y los señala', async ({ p
 });
 test('un aviso no tapa lo que está siempre a la vista, tampoco con el texto al doble', async ({ page }) => {
   const g = await newGroup(page), e = await dinner(g); await page.goto(`${g.url}/ticket/${e}`); await page.getByRole('button', { name: /^Entre todos/ }).first().click(); await page.locator('.toasts .t').waitFor(); await clear(page, 'footer'); await bigText(page); await clear(page, 'footer'); await page.goto(g.url); await expect(page.locator('.add')).toBeVisible(); await page.goto(`${g.url}/historial`); await undo(page, /^Cambio/).click(); const low = await page.locator('.toasts .t').first().boundingBox(); expect(page.viewportSize()!.height - low!.y - low!.height, 'sin barra, abajo del todo').toBeLessThan(40);
+});
+test('un aviso tampoco tapa «Guardar» al apuntar dos gastos seguidos, ni los botones de un panel abierto', async ({ page }) => {
+  const g = await newGroup(page), add = page.getByRole('link', { name: 'Añadir gasto' }), toast = page.locator('.toasts .t').last(), apart = async (l: Locator, what: string) => { await l.scrollIntoViewIfNeeded(); const t = (await toast.boundingBox())!, b = (await l.boundingBox())!; expect(t.y + t.height <= b.y || t.y >= b.y + b.height, `el aviso tapa ${what}`).toBe(true); };
+  const fill = async () => { await add.click(); await page.getByRole('button', { name: '5', exact: true }).click(); await page.getByLabel('Nombre').fill('Pan'); };
+  await page.goto(g.url); await fill(); const save = page.getByRole('button', { name: 'Guardar', exact: true }); await save.click(); await toast.waitFor(); await fill(); await expect(toast).toBeVisible(); await apart(save, '«Guardar»'); await apart(page.getByRole('group', { name: 'Teclado de importes' }), 'el teclado');
+  await page.route('**/commands', (r) => r.fulfill({ status: 500, json: { error: 'Error interno' } })); await page.goto(`${g.url}/saldos`); await page.getByRole('button', { name: /Marcar como pagado/ }).first().click(); const pay = box(page).getByRole('button', { name: 'Apuntar pago' }); await pay.click(); await toast.waitFor(); await apart(pay, '«Apuntar pago»');
 });
 test('quitar el grupo de la lista olvida también la última visita', async ({ page, browser }) => {
   const g = await newGroup(page), p = await stranger(browser), seen = () => p.evaluate((id) => id in JSON.parse(localStorage.getItem('ogacount.visto') ?? '{}'), g.id); await enter(p, g, 'Luis'); await expect.poll(seen).toBe(true); await p.goto(`${g.url}/ajustes`); await p.getByRole('button', { name: 'Quitar de mi lista' }).click(); await expect(p.getByRole('heading', { name: 'Ogacount' })).toBeVisible(); expect(await seen()).toBe(false);

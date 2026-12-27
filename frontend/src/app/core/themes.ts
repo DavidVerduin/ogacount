@@ -1,6 +1,9 @@
-export interface Theme { id: string; name: string; dark: boolean; vars: Record<string, string>; }
+import type { THEME_IDS } from '@core/application/usage';
+
+/** Los identificadores están en el núcleo: la medición de uso solo admite esos. */
+export interface Theme { id: (typeof THEME_IDS)[number]; name: string; dark: boolean; vars: Record<string, string>; }
 const KEYS = ['bg', 'surface', 'raised', 'line', 'text', 'muted', 'accent', 'accent-ink', 'out', 'in', 'warn'];
-const T = (id: string, name: string, dark: boolean, v: string): Theme => ({ id, name, dark, vars: Object.fromEntries(v.split(' ').map((c, i) => [KEYS[i], `#${c}`])) });
+const T = (id: Theme['id'], name: string, dark: boolean, v: string): Theme => ({ id, name, dark, vars: Object.fromEntries(v.split(' ').map((c, i) => [KEYS[i], `#${c}`])) });
 
 /** Paletas: fondo, tarjeta, relieve, línea, texto, texto tenue, acento, tinta sobre acento, gasto, ingreso y aviso. Todas cumplen AA (lo comprueba `temas.spec.ts`). */
 export const THEMES: Theme[] = [

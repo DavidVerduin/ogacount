@@ -13,6 +13,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     adminUsername: env['ADMIN_USERNAME'] || 'admin',
     adminPassword: env['ADMIN_PASSWORD'] || '',
     signupsPerHour: int(env['SIGNUPS_PER_HOUR'], 10),
+    usagePerHour: int(env['USAGE_PER_HOUR'], 120),
     backupsKept: int(env['MIGRATION_BACKUPS'], 5),
   };
 }

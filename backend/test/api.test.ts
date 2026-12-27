@@ -40,7 +40,7 @@ test('la API y su descripción coinciden: mismas rutas y mismas respuestas', asy
   const mine = (await luis.get('/groups')).body.groups; assert.equal(mine[0].balance, -2200); assert.equal((await luis.get(`/groups/${G}/me`)).body.me, 'luis'); assert.equal((await luis.get('/session')).body.user, null);
   assert.equal((await luis.post('/accounts', { username: 'Luis', displayName: 'Luis', password: CLAVE })).body.username, 'luis'); assert.equal((await luis.patch('/me', { password: 'otra-clave-1', currentPassword: CLAVE })).status, 200); assert.equal((await luis.patch('/me', { displayName: 'L' })).body.displayName, 'L'); assert.equal((await luis.get('/admin')).status, 403);
   const users = (await ana.get('/admin')).body.users; assert.equal((await ana.put('/admin/registration', { registrationOpen: true })).body.registrationOpen, true); assert.equal((await ana.patch(`/admin/users/${users[1].id}`, { disabled: false })).status, 200); assert.equal((await ana.post(`/groups/${G}/invitation`, { closeSessions: false })).status, 200);
-  await luis.live(G); assert.equal((await luis.del(`/groups/${G}/me`)).status, 200); assert.equal((await luis.del('/session')).status, 200); assert.equal(luis.jar.size, 0); await ana.get('/health'); await ana.get('/openapi.json');
+  await luis.live(G); assert.equal((await luis.del(`/groups/${G}/me`)).status, 200); assert.equal((await luis.del('/session')).status, 200); assert.equal(luis.jar.size, 0); await ana.get('/health'); await ana.get('/openapi.json'); await ana.post('/usage', { trips: [], sequels: [] });
   const stack = (s.app as any).router.stack.find((l: any) => l.name === 'router').handle.stack, real = stack.flatMap((l: any) => Object.keys(l.route.methods).map((m) => `${m} ${l.route.path.replace(/:(\w+)/g, '{$1}')}`)).sort();
   assert.deepEqual(Object.entries(s.doc.paths).flatMap(([p, o]) => Object.keys(o).map((m) => `${m} ${p}`)).sort(), real); assert.deepEqual([...s.used].sort(), real, 'cada ruta se ha probado al menos una vez');
 });
@@ -73,4 +73,12 @@ test('cookie de sesión: no la lee la página, no viaja a otras webs y solo es S
 test('los datos siguen ahí al volver a abrir la base, y la llave de sesión no se guarda', async (t) => {
   const s = await scene(t); await s.ana.post(`/groups/${G}/commands`, CENA); const db = openDb(`${s.dir}/ogacount.db`); t.after(() => db.close());
   assert.equal((await sqliteStore(db).atomic((tx) => tx.expense(G, 'cena')))!.title, 'Cena'); assert.ok(!JSON.stringify([db.all('SELECT * FROM sessions'), db.all('SELECT * FROM users')]).match(new RegExp(`${[...s.ana.jar.values()][0]}|${CLAVE}`)));
+});
+
+test('medición de uso: se guarda sin saber de quién es, y lo que no está en la lista se rechaza', async (t) => {
+  const s = await scene(t), luis = await s.guest('luis'), nobody = s.browser(), day = new Date().toISOString().slice(0, 10), trip = (n: number, x = {}) => ({ type: 'expense', id: `recorrido-de-prueba-0${n}`, day, device: 'phone', input: 'touch', theme: 'auto', version: '2026.12.27', online: true, ms: 5000, result: 'saved', steps: [{ c: 'digit', a: 'tap', t: 10, n: 3 }], ...x });
+  const send = (b: ReturnType<typeof s.browser>, trips: object[], sequels: object[] = []) => b.post('/usage', { trips, sequels }); assert.deepEqual((await send(luis, [trip(1)], [{ id: trip(1).id, after: 'undone' }])).body, { stored: 2 }); assert.deepEqual((await send(luis, [trip(1)])).body, { stored: 0 });
+  assert.deepEqual((await send(nobody, [trip(2), trip(3, { type: 'enter', result: 'abandoned', steps: [{ c: 'password', a: 'error', t: 9, n: 2 }] })])).body, { stored: 1 }, 'sin haber entrado, solo cómo se intenta entrar');
+  for (const x of [{ amount: 1800 }, { steps: [{ c: 'Vino', a: 'tap', t: 1, n: 1 }] }, { member: 'luis' }]) assert.equal((await s.client().post('/api/v1/usage', { trips: [trip(4, x)], sequels: [] })).status, 400); assert.equal((await s.log.trips('0')).length, 2);
+  await s.ana.patch('/me', { prefs: { usage: false } }); assert.deepEqual((await send(s.ana, [trip(5)])).body, { stored: 0 }); const all = JSON.stringify(s.db.all('SELECT * FROM usage')); for (const x of ['luis', 'Luis', G, 'Piso']) assert.ok(!all.includes(x), x);
 });

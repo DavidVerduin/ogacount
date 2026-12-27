@@ -41,5 +41,13 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - La sesión va en una cookie que la página no puede leer. En la base solo se guarda un resumen de ella.
 - Administrador: se crea en el primer arranque, con su contraseña en el fichero `admin-password` del volumen de datos.
 
+## Medición de uso
+- **Cuatro recorridos:** apuntar un gasto, repartir un ticket, entrar por primera vez y liquidar.
+- **Lista cerrada:** el servidor solo acepta controles, tiempos y resultados que conoce. Un importe, un nombre o un campo de más hacen que se rechace el envío.
+- **Sin dueño:** no se guarda de quién es cada recorrido ni en qué grupo ocurrió.
+- **No puede estorbar:** tiene su propia cola en el dispositivo y su propia tabla. Con ella caída, apuntar un gasto funciona igual, y un test lo comprueba.
+- **También lo que se deja a medias:** al pasar a segundo plano se envía cómo va. Si se vuelve y se termina, la versión completa sustituye a esa.
+- El detalle se borra a los 180 días y quedan totales por día.
+
 ## Accesibilidad
 Cada pantalla se comprueba en cada PR: reglas WCAG 2.2 AA, contraste en los seis temas, botones de al menos 44 píxeles y texto al 200 % sin que nada se salga.

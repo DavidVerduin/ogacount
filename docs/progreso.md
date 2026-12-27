@@ -13,12 +13,12 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T08 | Ticket en vivo | Fusionada |
 | T09 | Saldos y liquidar | Fusionada |
 | T10 | Historial y deshacer | Fusionada |
-| T21 | Medición de uso | Siguiente |
+| T21 | Medición de uso | Fusionada |
 | T11 | Publicar en internet e instalar | Espera al propietario |
 | T12 | Importar de Tricount | Espera al propietario |
 | T13 | Foto del ticket | Espera al propietario |
 
-En ese orden. El hito 4 (T14–T20 y T22) está en `plan.md`.
+En ese orden. El hito 4 (T14–T20 y T22) está en `plan.md`. Mientras T11–T13 esperan, se sigue por la T22.
 
 ## Pendiente del propietario
 - Decidir cómo se accede desde internet (T11). Propuesta: Tailscale Funnel en el puerto 8443.

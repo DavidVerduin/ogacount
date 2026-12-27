@@ -6,6 +6,7 @@ import type { Groups } from '../../../../core/application/groups.ts';
 import type { Live } from '../../../../core/application/live.ts';
 import type { Actor } from '../../../../core/application/ports.ts';
 import { digits, object, oneOf, optional, text, type Shape } from '../../../../core/application/shape.ts';
+import { usageReport, type UsageControl } from '../../../../core/application/usage.ts';
 import { keepToken, originOf, tokenOf } from './session.ts';
 import { openChannel, type Channel } from './stream.ts';
 
@@ -29,10 +30,10 @@ export interface Route {
   stream?: boolean;
   run(x: Input): unknown;
 }
-export interface RouteDeps { groups: Groups; live: Live; access: AccessControl; version: string; healthy: () => void; describe: () => unknown; }
+export interface RouteDeps { groups: Groups; live: Live; access: AccessControl; usage: UsageControl; version: string; healthy: () => void; describe: () => unknown; }
 const id = text({ max: 64 });
 
-export function routes({ groups, live, access, version, healthy, describe }: RouteDeps): Route[] {
+export function routes({ groups, live, access, usage, version, healthy, describe }: RouteDeps): Route[] {
   const G = '/groups/{group}', group = (x: Input) => x.params['group']!;
   return [
     { method: 'get', path: '/health', summary: 'Estado del servicio', response: object({ status: oneOf('ok'), version: text({ max: 20 }) }), run: () => { healthy(); return { status: 'ok', version }; } },
@@ -63,6 +64,8 @@ export function routes({ groups, live, access, version, healthy, describe }: Rou
     { method: 'get', path: `${G}/history`, summary: 'Historial, del más reciente al más antiguo', query: object({ before: optional(digits(1, MAX)), expense: optional(id), limit: optional(digits(1, 100)) }), response: c.history, run: (x) => groups.history(group(x), x.query) },
     { method: 'get', path: `${G}/balances`, summary: 'Saldos y pagos para quedar en paz', response: c.balanceSheet, run: (x) => groups.balances(group(x)) },
     { method: 'get', path: `${G}/balances/{member}`, summary: 'Los gastos que forman el saldo de alguien', response: c.statementOf, run: (x) => groups.statement(group(x), x.params['member']!) },
+
+    { method: 'post', path: '/usage', summary: 'Medición de uso: recorridos, sin importes, nombres ni quién es', body: usageReport, response: c.stored, run: (x) => usage.record(x.origin, x.viewer, x.body) },
 
     { method: 'get', path: '/admin', summary: 'Cuentas y registro', response: c.adminView, run: (x) => { access.admin(x.viewer); return access.overview(); } },
     { method: 'put', path: '/admin/registration', summary: 'Abrir o cerrar el registro', body: c.registration, response: c.registration, run: (x) => { access.admin(x.viewer); return access.setRegistration(x.body.registrationOpen); } },

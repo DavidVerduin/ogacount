@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { applyToExpense, createExpense } from '@core/application/apply';
 import type { ExpenseRecord } from '@core/application/ports';
@@ -14,6 +14,7 @@ import { Data } from '../core/data';
 import { whoPaid } from '../core/describe';
 import { draftOf, readDraft, writeDraft, type Draft } from '../core/draft';
 import { Here } from '../core/here';
+import { IDLE, Usage, type Track } from '../core/usage';
 import { today } from '../core/when';
 import { Icon } from '../ui/icon';
 import { Keypad } from '../ui/keypad';
@@ -29,14 +30,14 @@ const key = (l: readonly object[]) => JSON.stringify(l.map((x) => JSON.stringify
 @Component({
   selector: 'page-expense', imports: [RouterLink, Icon, Keypad, PayersEditor, SharesEditor, Sheet, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (draft(); as d) { <ui-topbar [back]="home().join('/')" [heading]="old() ? 'Modificar gasto' : 'Gasto nuevo'">@if (old(); as o) { <a class="btn ghost icon" [routerLink]="['/g', group(), 'gasto', 'nuevo']" [queryParams]="{ copia: o.id }" aria-label="Duplicar"><ui-icon name="copy"/></a><button class="btn ghost icon" type="button" (click)="remove()" aria-label="Borrar"><ui-icon name="trash"/></button> }</ui-topbar>
-    <main><form (submit)="$event.preventDefault(); save()">
+    <main data-toasts="top"><form (submit)="$event.preventDefault(); save()">
       @if (restored()) { <p class="note" role="status"><span class="grow">Sigues donde lo dejaste.</span><button class="btn ghost" type="button" (click)="reset()">Empezar de cero</button></p> }
       <output class="amount num" [class.empty]="!d.amount" aria-live="polite" aria-label="Importe"><span>{{ d.amount || '0' }}</span>@if (op()) { <small>= {{ total() === null ? 'no válido' : cash(total()!) }}</small> } @else { <small>{{ symbol() }}</small> }</output>
-      <input #title class="input" [value]="d.title" (input)="set({ title: $any($event.target).value })" maxlength="80" placeholder="¿Qué has pagado?" aria-label="Nombre" autocomplete="off" enterkeyhint="done">
-      <div class="opts"><button class="btn" type="button" (click)="paying.open()"><span class="sr">Quién ha pagado: </span><span class="ell">{{ payer() }}</span><ui-icon name="down"/></button><label><span class="sr">Fecha</span><input class="input" type="date" [value]="d.date" (change)="setDate($any($event.target))"></label></div>
-      @if (ticket()) { <a class="btn" [routerLink]="home()">Ver las {{ record().items.length }} líneas</a> } @else { <button class="btn split" type="button" (click)="sharing.open()"><span class="sr">Cómo se reparte: </span><span class="ell grow">{{ split() }}</span><b class="num">{{ mine() }}</b><ui-icon name="down"/></button><button class="btn ghost" type="button" (click)="toTicket()" [disabled]="busy()">Repartir por líneas</button> }
+      <input #title class="input" [value]="d.title" (input)="set({ title: $any($event.target).value })" (change)="trip.field('title', !$any($event.target).value)" maxlength="80" placeholder="¿Qué has pagado?" aria-label="Nombre" autocomplete="off" enterkeyhint="done">
+      <div class="opts"><button class="btn" type="button" (click)="trip.tap('payer'); paying.open()"><span class="sr">Quién ha pagado: </span><span class="ell">{{ payer() }}</span><ui-icon name="down"/></button><label><span class="sr">Fecha</span><input class="input" type="date" [value]="d.date" (change)="setDate($any($event.target))"></label></div>
+      @if (ticket()) { <a class="btn" [routerLink]="home()">Ver las {{ record().items.length }} líneas</a> } @else { <button class="btn split" type="button" (click)="trip.tap('shares'); sharing.open()"><span class="sr">Cómo se reparte: </span><span class="ell grow">{{ split() }}</span><b class="num">{{ mine() }}</b><ui-icon name="down"/></button><button class="btn ghost" type="button" (click)="toTicket()" [disabled]="busy()">Repartir por líneas</button> }
       @if (preview().length) { <p class="who small" aria-label="Cómo queda">@for (p of preview(); track p.name) { <span>{{ p.name }} <b class="num">{{ p.amount }}</b></span> }</p> }
-      <input class="input" [value]="d.note" (input)="set({ note: $any($event.target).value })" maxlength="500" placeholder="Añadir nota" aria-label="Nota" autocomplete="off" enterkeyhint="done">
+      <input class="input" [value]="d.note" (input)="set({ note: $any($event.target).value })" (change)="trip.field('note', !$any($event.target).value)" maxlength="500" placeholder="Añadir nota" aria-label="Nota" autocomplete="off" enterkeyhint="done">
       @if (tried() && problem()) { <p class="error" role="alert">{{ problem() }}</p> }
       @if (!ticket()) { <ui-keypad (key)="press($event)" (enter)="save()"/> }<button class="btn primary save" [disabled]="busy()">{{ old() ? 'Guardar cambios' : 'Guardar' }}</button>@if (old(); as o) { <a class="btn ghost" [routerLink]="['/g', group(), 'historial']" [queryParams]="{ gasto: o.id }">Ver historial</a> }</form></main>
     <ui-sheet #paying heading="¿Quién ha pagado?" (closed)="paid()"><ui-payers [members]="people()" [me]="me()" [total]="total() ?? 0" [currency]="currency()" [payers]="d.payers" (payersChange)="set({ payers: $event })" (done)="paying.close()"/></ui-sheet>
@@ -47,7 +48,7 @@ const key = (l: readonly object[]) => JSON.stringify(l.map((x) => JSON.stringify
     @media(min-width:960px){main{max-width:480px}}`,
 })
 export class ExpensePage implements OnInit {
-  readonly data = inject(Data); private readonly router = inject(Router); private readonly here = inject(Here);
+  readonly data = inject(Data); private readonly router = inject(Router); private readonly here = inject(Here); private readonly usage = inject(Usage); trip: Track<'expense'> = IDLE;
   readonly group = input.required<string>(); readonly expense = input<string>(); /** Gasto que se duplica. */ readonly copia = input<string>();
   private readonly titleBox = viewChild<ElementRef<HTMLInputElement>>('title'); private readonly mismatch = viewChild<Sheet>('mismatch');
   readonly draft = signal<Draft | null>(null); readonly old = signal<ExpenseRecord | null>(null); readonly restored = signal(false); readonly tried = signal(false); readonly busy = signal(false);
@@ -80,7 +81,7 @@ export class ExpensePage implements OnInit {
     if (d.payers.some((p) => readAmount(p.amount) === null)) return 'Revisa lo que ha pagado cada uno'; if (!d.shares.length && !this.ticket()) return 'Elige entre quién se reparte';
     try { checkExpense(this.record(), new Set(this.data.group()!.members.map((m) => m.id)), this.currency()); return ''; } catch (e) { if (e instanceof RuleError) return e.message; throw e; }
   });
-  constructor() { effect(() => { const d = this.draft(); if (d) untracked(() => this.keep(d)); }); }
+  constructor() { effect(() => { const d = this.draft(); if (d) untracked(() => this.keep(d)); }); inject(DestroyRef).onDestroy(() => this.trip.end('cancelled')); }
 
   ngOnInit() {
     const id = this.expense(), o = id ? this.data.expense(id) : undefined;
@@ -88,6 +89,7 @@ export class ExpensePage implements OnInit {
     if (o?.kind === 'transfer') { void this.router.navigate(['/g', this.group(), 'saldos'], { queryParams: { pago: id }, replaceUrl: true }); return; }
     this.old.set(o ?? null); const copy = this.copia() ? this.data.expense(this.copia()!) : undefined; this.start = o ? draftOf(o) : copy ? { ...draftOf(copy), date: today() } : this.blank();
     const saved = copy ? null : readDraft(this.group(), this.slot(), o?.seq ?? 0); this.restored.set(!!saved); this.fresh = !!(o || copy) && !saved; this.draft.set(saved ?? this.start);
+    if (!o && !copy) this.trip = this.usage.start('expense', () => 'abandoned');
   }
   private blank(): Draft { const g = this.data.group()!; return { title: '', date: today(), note: '', amount: '', payers: [{ member: this.me() ?? g.members[0]!.id, amount: '' }], shares: everyone(weightsOf(g).map((w) => [w.member, w.weight] as const)) }; }
   private slot() { return this.expense() ?? 'nuevo'; }
@@ -96,8 +98,8 @@ export class ExpensePage implements OnInit {
   private keep(d: Draft) { if (!this.done) writeDraft(this.group(), this.slot(), this.old()?.seq ?? 0, this.changed(d) ? d : null); }
   set(x: Partial<Draft>) { this.draft.update((d) => ({ ...d!, ...x })); }
   reset() { this.start = this.old() ? this.start : this.blank(); this.draft.set(this.start); this.restored.set(false); this.tried.set(false); this.fresh = !!this.old(); }
-  setDate(box: HTMLInputElement) { if (box.value) this.set({ date: box.value }); else box.value = this.draft()!.date; }
-  press(k: string) { this.set({ amount: press(this.fresh && /^[\d,]$/.test(k) ? '' : this.draft()!.amount, k) }); this.fresh = false; }
+  setDate(box: HTMLInputElement) { this.trip.field('date', !box.value); if (box.value) this.set({ date: box.value }); else box.value = this.draft()!.date; }
+  press(k: string) { this.trip.tap(/^[\d,]$/.test(k) ? 'digit' : k === 'borrar' || k === 'vaciar' ? 'erase' : 'operation'); this.set({ amount: press(this.fresh && /^[\d,]$/.test(k) ? '' : this.draft()!.amount, k) }); this.fresh = false; }
 
   private payers(): ExpenseRecord['payers'] {
     const l = this.draft()!.payers.map((p) => ({ member: p.member, amount: readAmount(p.amount) || null })), given = l.filter((p) => p.amount);
@@ -115,20 +117,20 @@ export class ExpensePage implements OnInit {
   paid() { if (!this.draft()!.amount && this.paidSum()) this.usePaid(); }
   usePaid() { this.set({ amount: plain(this.paidSum()).replace(',00', '') }); }
   async save() {
-    if (this.busy()) return; this.tried.set(true);
-    if (this.problem()) { if (this.total() && !this.draft()!.title.trim()) this.titleBox()!.nativeElement.focus(); return; }
-    const p = this.record().payers; if (!this.ticket() && p.some((x) => x.amount !== null) && this.paidSum() !== this.total()) { this.mismatch()!.open(); return; }
+    if (this.busy()) return; this.tried.set(true); this.trip.tap('save');
+    if (this.problem()) { this.trip.error('save'); if (this.total() && !this.draft()!.title.trim()) this.titleBox()!.nativeElement.focus(); return; }
+    const p = this.record().payers; if (!this.ticket() && p.some((x) => x.amount !== null) && this.paidSum() !== this.total()) { this.trip.error('save'); this.mismatch()!.open(); return; }
     const o = this.old(), order = o ? this.edit(o) : this.creation(); if (o && !Object.keys(this.edit(o).changes).length) return this.leave();
-    this.busy.set(true); try { if (await this.data.say(order, o ? 'Cambios guardados' : 'Gasto guardado')) await this.leave(); } finally { this.busy.set(false); }
+    this.busy.set(true); try { const r = await this.data.say(order, o ? 'Cambios guardados' : 'Gasto guardado'); if (r) { if (o) this.usage.corrected(o.id); this.trip.saved({ change: r.change?.id, expense: this.id }); this.trip.end('saved'); await this.leave(); } } finally { this.busy.set(false); }
   }
   /** Lo escrito se conserva: quién pagó y cuánto. Así el ticket dice cuánto falta por anotar. */
   async toTicket() {
-    const o = this.old(), d = this.draft()!, id = o?.id ?? this.id; if (this.busy()) return; this.busy.set(true);
+    const o = this.old(), d = this.draft()!, id = o?.id ?? this.id; if (this.busy()) return; this.trip.tap('itemize'); this.busy.set(true);
     try {
       const amount = this.total() || null, payers = this.payers().map((p) => ({ ...p, amount: p.amount ?? amount })), changes = o ? this.edit(o) : null;
       if (changes && Object.keys(changes.changes).length && !(await this.data.say(changes, 'Cambios guardados'))) return;
       const order: Order = o ? { type: 'expense.itemize', expense: id } : { type: 'expense.create', expense: { id, title: d.title.trim() || 'Ticket', date: d.date, note: d.note.trim(), payers, items: [] } };
-      if (await this.data.say(order, o ? 'Ahora es un ticket' : 'Ticket creado')) await this.leave(['/g', this.group(), 'ticket', id]);
+      if (await this.data.say(order, o ? 'Ahora es un ticket' : 'Ticket creado')) { this.trip.end('itemized'); await this.leave(['/g', this.group(), 'ticket', id]); }
     } finally { this.busy.set(false); }
   }
   async remove() { if (await this.data.say({ type: 'expense.delete', expense: this.old()!.id }, 'Gasto borrado')) await this.leave(['/g', this.group()]); }
