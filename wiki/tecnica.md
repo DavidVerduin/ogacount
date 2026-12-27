@@ -3,6 +3,7 @@
 - **Servidor:** Node 22, Express 5 y SQLite. TypeScript sin paso de compilación.
 - **Aislado:** el contenedor con los datos no tiene salida, ni a internet, ni a la red de casa, ni a la máquina donde está. Delante hay otro, mínimo, que solo le pasa las peticiones. Cada versión se prueba intentando salir.
 - **CI:** tipos, tests de núcleo y servidor, de navegador (Chromium y WebKit), accesibilidad y prueba de la imagen antes de publicarla.
+- **Construcción:** paquetes y acciones van a una versión exacta, con días de rodaje, y ninguno ejecuta nada al instalarse. La imagen se rehace cada semana con los últimos parches.
 
 ## Arquitectura hexagonal
 Las reglas viven en `core/`, que no conoce ni la web ni la base de datos. Lo que necesita del exterior lo pide a través de puertos, y cada adaptador del servidor cumple uno. Un test recorre los ficheros de `core/` y falla si alguno importa algo de fuera.

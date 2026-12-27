@@ -1,50 +1,77 @@
 name: ci
-on: {pull_request: {}, push: {branches: [main]}}
+# Cada acción va fijada a su código exacto, no al nombre de la versión, que se puede cambiar: docs/seguridad.md.
+on:
+  pull_request: {}
+  push: {branches: [main]}
+  schedule: [{cron: "23 1 * * 1"}] # cada semana se reconstruye la imagen: así llegan los parches de Node aunque no haya cambios
+permissions: {contents: read}
 concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
 jobs:
-  core:
-    uses: DavidVerduin/ecosystem-workflows/.github/workflows/test.yml@main
-    with: {working-directory: core}
-  backend:
-    uses: DavidVerduin/ecosystem-workflows/.github/workflows/test.yml@main
-    with: {working-directory: backend}
+  nucleo-y-servidor:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {parte: [core, backend]}}
+    defaults: {run: {working-directory: "${{ matrix.parte }}"}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: "22"}
+      - run: npm ci --no-audit --no-fund && npm run lint && npm test
   scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
       - run: python3 -m unittest discover -s scripts/test
       - run: shellcheck scripts/*.sh
+      - run: python3 scripts/deps.py # lo que cambie en las dependencias tiene que llevar días publicado
       - if: github.event_name == 'pull_request'
         env: {PR_BODY: "${{ github.event.pull_request.body }}"}
         run: python3 scripts/wiki.py --comprobar
   e2e:
     runs-on: ubuntu-latest
-    container: mcr.microsoft.com/playwright:v1.66.0-noble # la misma imagen que en local: las capturas salen iguales
+    container: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe # la misma imagen que en local: las capturas salen iguales
     strategy: {fail-fast: false, matrix: {project: [movil, pc, webkit]}}
     env: {HOME: /root}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
       - run: npm ci --omit=dev --no-audit --no-fund
         working-directory: backend
       - run: npm ci --no-audit --no-fund && npm run lint && npm run build && npm run e2e -- --project ${{ matrix.project }}
         working-directory: frontend
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: "e2e-${{ matrix.project }}", path: frontend/test-results}
   imagen:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
       - run: docker build -q -t ogacount:ci . && scripts/smoke.sh ogacount:ci
   listo: # requisito de la rama protegida: resume todos los anteriores
     if: always()
-    needs: [core, backend, scripts, e2e, imagen]
+    needs: [nucleo-y-servidor, scripts, e2e, imagen]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false
   docker:
     if: github.ref == 'refs/heads/main'
-    permissions: {contents: read, packages: write}
     needs: listo
-    uses: DavidVerduin/ecosystem-workflows/.github/workflows/docker-build.yml@main
-    with: {image-name: ogacount, push: true}
+    permissions: {contents: read, packages: write} # el único trabajo que puede publicar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          pull: true
+          push: true
+          labels: org.opencontainers.image.source=https://github.com/DavidVerduin/ogacount
+          tags: |
+            ghcr.io/davidverduin/ogacount:latest
+            ghcr.io/davidverduin/ogacount:${{ github.sha }}

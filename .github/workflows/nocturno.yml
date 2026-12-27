@@ -5,11 +5,23 @@ on:
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
+  dependencias: # falla, y GitHub avisa por correo, si aparece una vulnerabilidad grave en lo que llega a producción
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {parte: [backend, frontend]}}
+    defaults: {run: {working-directory: "${{ matrix.parte }}"}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: "22"}
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm ci --no-audit --no-fund && npm audit signatures
   propiedades:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version: "22"}
       - run: npm ci && node --test --test-timeout=1800000 test/*.test.ts
         working-directory: core
@@ -21,8 +33,9 @@ jobs:
       matrix:
         parte: ["domain/**/*.ts", "application/access.ts,application/limiter.ts,application/password.ts,application/words.ts", "application/apply.ts,application/groups.ts,application/live.ts,application/shape.ts,application/backup.ts,application/csv.ts,application/story.ts,application/usage.ts,application/usage-queue.ts"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version: "22"}
       - run: npm ci && npm run mutacion -- --mutate "${{ matrix.parte }}"
         working-directory: core

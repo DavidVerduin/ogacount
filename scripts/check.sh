@@ -16,6 +16,7 @@ finish() { # espera al grupo y enseña solo lo que falla
   names=(); pids=(); [ $bad = 0 ] || exit 1
 }
 start scripts python3 -m unittest discover -s scripts/test
+start deps python3 scripts/deps.py
 start shellcheck docker run --rm -v "$PWD/scripts:/mnt:ro" koalaman/shellcheck:stable check.sh dev.sh e2e.sh instalar-wiki.sh pr.sh smoke.sh
 start core scripts/dev.sh core sh -c 'npm run lint && npm test'
 start backend scripts/dev.sh backend sh -c 'npm run lint && npm test'

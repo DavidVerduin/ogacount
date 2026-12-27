@@ -1,7 +1,8 @@
+# La imagen de Node no va fijada a propósito: al reconstruirla cada semana recibe los parches de seguridad.
 # Interfaz Angular
 FROM node:22-bookworm-slim AS web
 WORKDIR /repo/frontend
-COPY frontend/package.json frontend/package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN npm ci --no-audit --no-fund
 COPY core/ /repo/core/
 COPY frontend/ ./
@@ -9,7 +10,7 @@ RUN npm run build
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app/backend
-COPY backend/package.json backend/package-lock.json ./
+COPY backend/package.json backend/package-lock.json backend/.npmrc ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 # Node ejecuta el TypeScript del servidor directamente: no hay paso de compilación.

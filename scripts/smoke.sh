@@ -25,8 +25,8 @@ reach() { docker exec "$1" node -e "
   const net = require('net'), os = require('os'), own = Object.values(os.networkInterfaces()).flat().filter((x) => x.family === 'IPv4' && !x.internal).map((x) => x.address.replace(/\\d+\$/, '1'));
   let left = 0, open = []; const end = () => { if (!--left) { console.log(open.join(' ') || 'nada'); process.exit(); } };
   for (const [h, p] of [['$here', 4598], ...own.map((h) => [h, 4598]), ['1.1.1.1', 443]]) { left++; const s = net.connect({ host: h, port: p, timeout: 1500 }); s.once('connect', () => { open.push(p === 443 ? 'internet' : 'equipo'); s.destroy(); }); s.once('timeout', () => s.destroy()); s.once('error', () => {}); s.once('close', end); }"; }
-for _ in $(seq 5); do [[ $(reach "$OGC_NAME-puerta") == *equipo* ]] && break; sleep .5; done
-[[ $(reach "$OGC_NAME-puerta") == *equipo* ]] || { echo "el testigo no funciona: la prueba no valdría"; exit 1; }
+for _ in $(seq 10); do seen=$(reach "$OGC_NAME-puerta"); [[ $seen == *equipo* ]] && break; sleep 1; done # el testigo tarda en arrancar
+[[ $seen == *equipo* ]] || { echo "el testigo no funciona: la prueba no valdría"; exit 1; }
 # Este equipo no puede tener dirección en esa red: con «internal» a secas la tendría, y por ella se llegaría a su SSH.
 net=$(docker network inspect "${COMPOSE_PROJECT_NAME}_dentro" -f '{{.Id}}'); own=$(ip -4 -o addr show dev "br-${net:0:12}")
 [ -z "$own" ] || { echo "este equipo es alcanzable desde la red de la aplicación"; exit 1; }

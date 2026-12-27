@@ -1,5 +1,21 @@
 name: scope-check
+# Cambios mínimos: cada fichero del diff debe estar en «## Ficheros tocados» del PR.
+# Es una copia del flujo compartido del ecosistema: allí las acciones no van fijadas y el programa se baja de main.
 on: {pull_request: {types: [opened, edited, synchronize]}}
+permissions: {contents: read}
 jobs:
   scope:
-    uses: DavidVerduin/ecosystem-workflows/.github/workflows/scope-check.yml@main
+    name: scope / scope # con este nombre lo exige la rama protegida
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {repository: DavidVerduin/ecosystem-workflows, ref: 75a6c464afd46b1c4ad6aeb2db0410d8a0e5a853, path: .eco-workflows, persist-credentials: false}
+      - env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/body.md"
+          git diff --name-only "$BASE"...HEAD > "$RUNNER_TEMP/files.txt"
+          node .eco-workflows/scripts/scope-check.mjs "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/files.txt"
