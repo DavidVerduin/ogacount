@@ -25,7 +25,7 @@ COPY core/package.json /app/core/
 COPY core/domain /app/core/domain
 COPY core/application /app/core/application
 COPY --from=web /repo/frontend/dist/frontend/browser /app/web
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /copias && chown node:node /data /copias
 USER node
 VOLUME ["/data"]
 EXPOSE 4500
