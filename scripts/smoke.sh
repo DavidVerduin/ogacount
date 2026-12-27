@@ -42,15 +42,16 @@ jar=$(mktemp); api() { curl -sS -b "$jar" -c "$jar" -H 'content-type: applicatio
 login() { api -o /dev/null -w '%{http_code}' -d '{"username":"admin","password":"clave-de-la-prueba"}' "$B/api/v1/session"; }
 make() { api -o /dev/null -w '%{http_code}' -d "{\"id\":\"$1\",\"name\":\"Prueba\",\"members\":[{\"id\":\"ana\",\"name\":\"Ana\"}],\"me\":\"ana\"}" "$B/api/v1/groups"; }
 [[ $(login) == 20? ]] && [ "$(make grupo-de-la-copia-0000001)" = 201 ] || { echo "no se puede crear el grupo de la prueba"; exit 1; }
-docker exec "$OGC_NAME-copias" node --disable-warning=ExperimentalWarning src/copies.ts ahora
+# La copia la tiene que hacer el propio contenedor al arrancar, con sus restricciones: pedida con una orden suelta no las tendría.
+copied() { local state; for _ in $(seq 40); do state=$(docker inspect -f '{{.State.Health.Status}}' "$OGC_NAME-copias"); [ "$state" = healthy ] && return; sleep .5; done; echo "no hay copia del día ($state)"; return 1; }
+docker exec "$OGC_NAME-copias" sh -c 'rm -f /copias/*.db'; docker restart "$OGC_NAME-copias" >/dev/null; copied
 [ "$(make grupo-posterior-00000001)" = 201 ]
 docker compose down >/dev/null 2>&1; docker volume rm "$OGC_VOLUME" >/dev/null
 scripts/restaurar.sh ultima; ready
 [[ $(login) == 20? ]] || { echo "tras restaurar no se puede entrar"; exit 1; }
 has grupo-de-la-copia-0000001 -b "$jar" "$B/api/v1/groups"
 [[ $(api "$B/api/v1/groups") != *grupo-posterior* ]] || { echo "la prueba no ha restaurado nada"; exit 1; }
-for _ in $(seq 40); do state=$(docker inspect -f '{{.State.Health.Status}}' "$OGC_NAME-copias"); [ "$state" = healthy ] && break; sleep .5; done
-[ "$state" = healthy ] || { echo "el contenedor de copias no está sano ($state)"; exit 1; }
+copied
 rm -f "$jar"
 
 # Los límites distinguen de dónde viene cada uno, aunque pase por la puerta, y no se dejan engañar.

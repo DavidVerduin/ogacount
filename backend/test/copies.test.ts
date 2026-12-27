@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { listCopies, restoreCopy, takeCopy } from '../src/adapters/sqlite/copies.ts';
+import { dailyCopy, listCopies, restoreCopy, takeCopy } from '../src/adapters/sqlite/copies.ts';
 import { openDb } from '../src/adapters/sqlite/db.ts';
 
 function setup(t: TestContext) {
@@ -24,6 +24,10 @@ test('copia sin parar la aplicación: lleva lo confirmado y nada de lo que está
 test('conserva las últimas y repetir el mismo día la sustituye', (t) => {
   const s = setup(t), db = openDb(s.file); for (const d of ['01', '02', '03', '04']) takeCopy(s.file, s.dir, `2026-03-${d}`, 3);
   assert.deepEqual(listCopies(s.dir), ['2026-03-04', '2026-03-03', '2026-03-02']); add(db, 'nuevo'); takeCopy(s.file, s.dir, '2026-03-04', 3); db.close(); assert.equal(listCopies(s.dir).length, 3); assert.deepEqual(s.names(s.copy('2026-03-04')), ['nuevo']);
+});
+test('la del día se hace una vez, y al arrancar se repite si un corte de luz la dejó dañada', (t) => {
+  const s = setup(t), db = openDb(s.file), day = '2026-03-01', daily = (check: boolean) => dailyCopy(s.file, s.dir, day, 14, check); for (let i = 0; i < 400; i++) add(db, `clave-${i}-${'x'.repeat(200)}`);
+  assert.equal(daily(false), true); assert.equal(daily(false), false); assert.equal(daily(true), false); damage(s.copy(day)); assert.equal(daily(true), true); fs.truncateSync(s.copy(day), 0); assert.equal(daily(true), true); db.close(); assert.equal(s.names(s.copy(day)).length, 400);
 });
 test('si la base está dañada o no está, avisa y no toca las copias buenas', (t) => {
   const s = setup(t), db = openDb(s.file); for (let i = 0; i < 400; i++) add(db, `clave-${i}-${'x'.repeat(200)}`); takeCopy(s.file, s.dir, '2026-03-01', 1); const good = fs.readFileSync(s.copy('2026-03-01')); db.flush(); db.close();

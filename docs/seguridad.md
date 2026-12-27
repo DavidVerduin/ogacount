@@ -55,7 +55,7 @@ El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las ru
 - **Node 22** deja de recibir parches en abril de 2027: antes hay que pasar a la siguiente versión estable.
 
 ## Copias y qué hacer tras un ataque
-El contenedor `ogacount-copias` no tiene red y lee los datos sin poder cambiarlos. Hace una copia al empezar el día y conserva las 14 últimas en el volumen `ogacount-copias`. Si una falla, no retira ninguna de las buenas y lo reintenta cada 15 minutos. Pasadas 26 horas sin copia, `docker ps` lo muestra como `unhealthy`.
+El contenedor `ogacount-copias` no tiene red y lee los datos sin poder cambiarlos. Hace una copia al empezar el día y conserva las 14 últimas en el volumen `ogacount-copias`. Si una falla, no retira ninguna de las buenas y lo reintenta cada minuto. Pasadas 26 horas sin copia, `docker ps` lo muestra como `unhealthy`.
 
 1. Cerrar la entrada de internet, si está abierta.
 2. `scripts/restaurar.sh` enseña los días que hay, y `scripts/restaurar.sh 2026-03-01` vuelve a uno. Lo que hubiera se aparta en la carpeta de datos, no se borra.
