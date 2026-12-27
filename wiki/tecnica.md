@@ -13,5 +13,13 @@ Las reglas viven en `core/`, que no conoce ni la web ni la base de datos. Lo que
 - Los pagos sugeridos se emparejan en un orden fijo: al hacer uno, los demás no cambian.
 - Se comprueba con miles de casos aleatorios en cada PR. Cada noche se prueban muchos más y se introducen errores a propósito para ver si algún test los detecta.
 
+## API para otras aplicaciones
+La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. Se describe sola en `/api/v1/openapi.json`, y un test compara esa descripción con las respuestas reales.
+
+- **Órdenes pequeñas:** «Ana se apunta al vino» en vez de enviar el gasto entero. Dos personas a la vez no se pisan.
+- **Repetir no duplica:** cada orden lleva un identificador creado por el cliente.
+- **Historial campo a campo:** quién, cuándo, antes y después. Se puede deshacer un cambio sin perder lo que otros hicieron más tarde; si tocaron lo mismo, la aplicación enseña los dos valores.
+- **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.
+
 ## Accesibilidad
 Cada pantalla se comprueba en cada PR: reglas WCAG 2.2 AA, contraste en los seis temas, botones de al menos 44 píxeles y texto al 200 % sin que nada se salga.

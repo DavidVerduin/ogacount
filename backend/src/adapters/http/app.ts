@@ -1,8 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type ErrorRequestHandler, type Request } from 'express';
+import { ConflictError, NotFoundError } from '../../../../core/application/errors.ts';
+import type { Groups } from '../../../../core/application/groups.ts';
+import { ShapeError } from '../../../../core/application/shape.ts';
+import { RuleError } from '../../../../core/domain/rule.ts';
 import type { Config } from '../../config.ts';
+import type { Access } from './access.ts';
 import { fail } from './errors.ts';
+import { openapi } from './openapi.ts';
+import { mount, routes } from './routes.ts';
 
 const VERSION: string = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 const CSP = Object.entries({
@@ -18,10 +25,13 @@ export function sameOrigin(req: Pick<Request, 'headers'>): boolean {
   try { return new URL(o).host === req.headers.host; } catch { return false; }
 }
 
-export interface AppDeps { config: Config; healthy: () => void; log?: Pick<Console, 'error'>; }
+/** Cada error del núcleo tiene su código. Lo que no esté aquí es un fallo nuestro. */
+const statusOf = (e: any): number => (e instanceof ShapeError ? 400 : e instanceof RuleError ? 422 : e instanceof NotFoundError ? 404 : e instanceof ConflictError ? 409 : e.status || e.statusCode || 500);
+
+export interface AppDeps { config: Config; groups: Groups; access: Access; healthy: () => void; log?: Pick<Console, 'error'>; }
 
 /** Adaptador de entrada: traduce HTTP a casos de uso. No contiene reglas de negocio. */
-export function createApp({ config, healthy, log = console }: AppDeps) {
+export function createApp({ config, groups, access, healthy, log = console }: AppDeps) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -38,7 +48,9 @@ export function createApp({ config, healthy, log = console }: AppDeps) {
   app.use(express.json({ limit: '256kb' }));
   app.use((req, _res, next) => { if (!req.body || typeof req.body !== 'object') req.body = {}; next(); });
 
-  app.get('/api/v1/health', (_req, res) => { healthy(); res.json({ status: 'ok', version: VERSION }); });
+  const api = express.Router(), table = routes(groups, { version: VERSION, healthy, describe: () => openapi(table, VERSION) });
+  mount(api, table, access);
+  app.use('/api/v1', api);
   app.use('/api', () => fail(404, 'No existe'));
 
   if (fs.existsSync(config.staticDir)) {
@@ -48,10 +60,10 @@ export function createApp({ config, healthy, log = console }: AppDeps) {
     app.get(/^\/(?!api\/)[^.]*$/, (_req, res) => res.sendFile('index.html', { root }));
   }
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
-    const status: number = err.status || err.statusCode || 500;
+    const status = statusOf(err);
     if (status >= 500) log.error('[http]', err);
     const message = err.type === 'entity.parse.failed' ? 'JSON inválido' : err.type === 'entity.too.large' ? 'Demasiado grande' : err.message;
-    res.status(status).json({ error: status >= 500 ? 'Error interno' : message });
+    res.status(status).json({ error: status >= 500 ? 'Error interno' : message, ...(err instanceof ConflictError && err.clashes.length ? { clashes: err.clashes } : {}) });
   };
   app.use(onError);
   return app;
