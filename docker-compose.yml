@@ -2,8 +2,9 @@
 # El CI publica la imagen en GHCR en cada push a main y Watchtower (de media-server) la actualiza.
 # OGC_IMAGE permite fijar otra imagen (p. ej. `ogacount:dev`, construida en local desde una rama).
 #
-# Dos contenedores con la misma imagen. `ogacount` tiene los datos y no tiene salida: ni a internet, ni a la red de casa, ni a este equipo.
-# `puerta` es lo único que se ve desde fuera y solo pasa peticiones. Por qué: docs/seguridad.md. Necesita Docker 28 o posterior.
+# Tres contenedores con la misma imagen. `ogacount` tiene los datos y no tiene salida: ni a internet, ni a la red de casa, ni a este equipo.
+# `puerta` es lo único que se ve desde fuera y solo pasa peticiones.
+# `copias` guarda la base cada día donde `ogacount` no llega. Por qué: docs/seguridad.md. Necesita Docker 28 o posterior.
 x-comun: &comun
   image: ${OGC_IMAGE:-ghcr.io/davidverduin/ogacount:latest}
   restart: unless-stopped
@@ -40,6 +41,30 @@ services:
     mem_limit: 256m
     pids_limit: 100
 
+  copias:
+    <<: *comun
+    container_name: ${OGC_NAME:-ogacount}-copias
+    command: ["node", "--disable-warning=ExperimentalWarning", "--permission", "--allow-fs-read=/app", "--allow-fs-read=/data", "--allow-fs-read=/copias", "--allow-fs-write=/copias", "--disable-proto=delete", "--disallow-code-generation-from-strings", "src/copies.ts"]
+    network_mode: none
+    environment: ["TZ=${TZ:-Europe/Madrid}", "COPIES_KEPT=${OGC_COPIES_KEPT:-14}"]
+    volumes: ["data:/data:ro", "copias:/copias"]
+    depends_on: {ogacount: {condition: service_healthy}}
+    # «unhealthy» si la última copia buena tiene más de 26 horas.
+    healthcheck: {test: ["CMD", "node", "--disable-warning=ExperimentalWarning", "src/copies.ts", "estado"], interval: 5m, start_period: 1m, start_interval: 5s}
+    mem_limit: 256m
+    pids_limit: 100
+
+  restaurar: # solo se usa desde scripts/restaurar.sh
+    <<: *comun
+    profiles: [restaurar]
+    restart: "no"
+    entrypoint: ["node", "--disable-warning=ExperimentalWarning", "--permission", "--allow-fs-read=/app", "--allow-fs-read=/data", "--allow-fs-read=/copias", "--allow-fs-write=/data", "src/copies.ts"]
+    network_mode: none
+    volumes: ["data:/data", "copias:/copias:ro"]
+    healthcheck: {disable: true}
+    mem_limit: 256m
+    pids_limit: 100
+
 networks:
   # Interna y aislada: con «internal» a secas, desde el contenedor se seguiría llegando a los servicios de este equipo.
   dentro:
@@ -50,3 +75,5 @@ networks:
 volumes:
   data:
     name: ${OGC_VOLUME:-ogacount-data}
+  copias:
+    name: ${OGC_COPIES_VOLUME:-ogacount-copias}

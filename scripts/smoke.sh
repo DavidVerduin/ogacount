@@ -2,9 +2,9 @@
 # Prueba la imagen tal como se despliega (compose, sistema de ficheros de solo lectura). Uso: scripts/smoke.sh <imagen>
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export OGC_IMAGE="${1:?imagen}" OGC_NAME=ogacount-humo OGC_PORT=4599 OGC_VOLUME=ogacount-humo-data COMPOSE_PROJECT_NAME=ogacount-humo
+export OGC_IMAGE="${1:?imagen}" OGC_NAME=ogacount-humo OGC_PORT=4599 OGC_VOLUME=ogacount-humo-data OGC_COPIES_VOLUME=ogacount-humo-copias OGC_ADMIN_PASSWORD=clave-de-la-prueba COMPOSE_PROJECT_NAME=ogacount-humo
 B=http://127.0.0.1:$OGC_PORT
-end() { local c=$?; [ $c = 0 ] || { docker logs "$OGC_NAME" 2>&1; docker logs "$OGC_NAME-puerta" 2>&1; } | tail -40; docker rm -f "$OGC_NAME-testigo" >/dev/null 2>&1; docker compose down -v >/dev/null 2>&1; exit $c; }
+end() { local c=$?; [ $c = 0 ] || { docker logs "$OGC_NAME" 2>&1; docker logs "$OGC_NAME-puerta" 2>&1; docker logs "$OGC_NAME-copias" 2>&1; } | tail -40; docker rm -f "$OGC_NAME-testigo" >/dev/null 2>&1; docker compose down -v >/dev/null 2>&1; exit $c; }
 trap end EXIT
 docker compose down -v --remove-orphans >/dev/null 2>&1 || true # restos de una prueba cortada
 docker compose up -d --no-build
@@ -14,7 +14,7 @@ ready
 has '<app-root>' "$B/"
 has '"status":"ok"' "$B/api/v1/health"
 docker compose restart >/dev/null; ready
-for c in "$OGC_NAME" "$OGC_NAME-puerta"; do
+for c in "$OGC_NAME" "$OGC_NAME-puerta" "$OGC_NAME-copias"; do
   [ "$(docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{gt .HostConfig.Memory 0}}' "$c")" = 'node true [ALL] true' ] || { echo "$c: faltan restricciones"; exit 1; }
 done
 
@@ -34,6 +34,24 @@ net=$(docker network inspect "${COMPOSE_PROJECT_NAME}_dentro" -f '{{.Id}}'); own
 
 # Modo restringido: ni programas ni ficheros ajenos.
 [[ $(docker exec "$OGC_NAME" sh -c 'tr "\\0" " " </proc/1/cmdline') == *--permission* ]] || { echo "Node no está en modo restringido"; exit 1; }
+
+# Copias: la aplicación no las ve, y con una se recupera todo aunque se pierda el volumen de datos.
+[ -z "$(docker exec "$OGC_NAME" ls -A /copias)" ] && [[ $(docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' "$OGC_NAME") == '/data ' ]] || { echo "la aplicación ve las copias"; exit 1; }
+[ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$OGC_NAME-copias")" = none ] || { echo "las copias tienen red"; exit 1; }
+jar=$(mktemp); api() { curl -sS -b "$jar" -c "$jar" -H 'content-type: application/json' "$@"; }
+login() { api -o /dev/null -w '%{http_code}' -d '{"username":"admin","password":"clave-de-la-prueba"}' "$B/api/v1/session"; }
+make() { api -o /dev/null -w '%{http_code}' -d "{\"id\":\"$1\",\"name\":\"Prueba\",\"members\":[{\"id\":\"ana\",\"name\":\"Ana\"}],\"me\":\"ana\"}" "$B/api/v1/groups"; }
+[[ $(login) == 20? ]] && [ "$(make grupo-de-la-copia-0000001)" = 201 ] || { echo "no se puede crear el grupo de la prueba"; exit 1; }
+docker exec "$OGC_NAME-copias" node --disable-warning=ExperimentalWarning src/copies.ts ahora
+[ "$(make grupo-posterior-00000001)" = 201 ]
+docker compose down >/dev/null 2>&1; docker volume rm "$OGC_VOLUME" >/dev/null
+scripts/restaurar.sh ultima; ready
+[[ $(login) == 20? ]] || { echo "tras restaurar no se puede entrar"; exit 1; }
+has grupo-de-la-copia-0000001 -b "$jar" "$B/api/v1/groups"
+[[ $(api "$B/api/v1/groups") != *grupo-posterior* ]] || { echo "la prueba no ha restaurado nada"; exit 1; }
+for _ in $(seq 40); do state=$(docker inspect -f '{{.State.Health.Status}}' "$OGC_NAME-copias"); [ "$state" = healthy ] && break; sleep .5; done
+[ "$state" = healthy ] || { echo "el contenedor de copias no está sano ($state)"; exit 1; }
+rm -f "$jar"
 
 # Los límites distinguen de dónde viene cada uno, aunque pase por la puerta, y no se dejan engañar.
 for i in $(seq 11); do code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 10.1.1.$i" -H 'content-type: application/json' -d "{\"username\":\"x$i\",\"password\":\"x\"}" "$B/api/v1/session"); done

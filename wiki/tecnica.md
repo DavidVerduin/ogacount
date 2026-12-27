@@ -35,7 +35,8 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **La copia no identifica a nadie de más:** lleva los nombres del grupo, pero no el enlace, la contraseña ni qué cuenta hizo cada cambio.
 - **Hoja de cálculo:** punto y coma, coma decimal y tildes correctas en un Excel en español. Un nombre que empieza por «=» se queda en texto y no se ejecuta.
 - **Borrar de verdad:** a los 30 días se elimina el grupo con todo lo suyo, sin dejar restos en el fichero de la base. Lo comprueba un test.
-- **Excepción:** antes de cada cambio de estructura de la base se guarda una copia, y se conservan las cinco últimas. Un grupo borrado puede seguir en ellas hasta que se renueven.
+- **Copia diaria:** la hace otro contenedor, sin red, en un sitio que la aplicación no ve. Se comprueba antes de darla por buena y se conservan 14 días. En cada versión se borran los datos de prueba y se restauran.
+- **Excepción:** un grupo borrado puede seguir en esas copias 14 días más, y en las cinco que se guardan al cambiar la estructura de la base.
 
 ## En vivo
 - El servidor avisa por una conexión abierta (SSE) de que el grupo va por el cambio número tal. El aviso no lleva datos: la aplicación pide solo lo que le falta, por la vía normal.

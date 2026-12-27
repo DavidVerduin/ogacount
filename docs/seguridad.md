@@ -45,7 +45,7 @@ El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las ru
 | Saltar del contenedor al servidor o a la red | Red sin salida, sin privilegios, disco de solo lectura, tope de memoria y procesos, y Node en modo restringido. Una red «interna» de Docker no basta: tiene que ser además «aislada», y la prueba de la imagen lo distingue | T24 |
 | Paquete o acción infectados | Una sola dependencia directa en producción y versiones exactas. Nada se ejecuta al instalar, y una versión nueva solo entra si lleva 7 días publicada. Cada noche se comparan con las vulnerabilidades conocidas y se comprueban las firmas | T25 |
 | Un fallo nuevo en Node o en el sistema de la imagen | La imagen se reconstruye cada lunes con los últimos parches, y el servidor la instala solo | T25 |
-| Borrar o secuestrar los datos | Copia diaria fuera del alcance del contenedor, con la restauración probada | T26 |
+| Borrar o secuestrar los datos | Copia diaria en un sitio que la aplicación no ve, comprobada antes de darla por buena. Se guardan 14 días, y cada versión se prueba borrando los datos y restaurándolos | T26 |
 | Órdenes escondidas para el asistente que programa, en una issue o un comentario del repositorio, que es público | Solo se atiende lo que pide el propietario. Los cambios de desconocidos necesitan aprobación para ejecutar el CI | T25 |
 
 ## Cómo se actualiza sin abrir la puerta
@@ -53,6 +53,15 @@ El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las ru
 - **Acciones del CI:** van fijadas al commit completo, con la versión al lado. Un test falla si se añade una por su nombre, que se puede cambiar por detrás.
 - **Avisos:** GitHub avisa por correo si falla la revisión de cada noche o si aparece una vulnerabilidad en un paquete. También cuando apaga las tareas programadas, que es lo que hace tras 60 días sin cambios en el repositorio: hay que volver a encenderlas en la pestaña «Actions».
 - **Node 22** deja de recibir parches en abril de 2027: antes hay que pasar a la siguiente versión estable.
+
+## Copias y qué hacer tras un ataque
+El contenedor `ogacount-copias` no tiene red y lee los datos sin poder cambiarlos. Hace una copia al empezar el día y conserva las 14 últimas en el volumen `ogacount-copias`. Si una falla, no retira ninguna de las buenas y lo reintenta cada 15 minutos. Pasadas 26 horas sin copia, `docker ps` lo muestra como `unhealthy`.
+
+1. Cerrar la entrada de internet, si está abierta.
+2. `scripts/restaurar.sh` enseña los días que hay, y `scripts/restaurar.sh 2026-03-01` vuelve a uno. Lo que hubiera se aparta en la carpeta de datos, no se borra.
+3. Cambiar la contraseña de administración y las de los grupos: las sesiones de ese día vuelven a valer.
+
+**No cubre** que se rompa el disco o se pierda el servidor entero: las copias están en la misma máquina.
 
 ## Límites por defecto
 Se cambian con variables de entorno.
@@ -63,6 +72,7 @@ Se cambian con variables de entorno.
 | `WRITES_PER_MINUTE` | 240 | Cambios por persona |
 | `MAX_DB_MB` | 1024 | Tamaño de la base |
 | `SIGNUPS_PER_HOUR` | 10 | Cuentas nuevas por origen |
+| `OGC_COPIES_KEPT` | 14 | Días de copias que se conservan |
 | `TRUST_PROXY` | nadie | De quién se cree la dirección de origen |
 | `PUBLIC_PORT` | cerrado | Entrada aparte para el túnel de internet |
 
