@@ -4,7 +4,7 @@ import type { Db, Row } from './db.ts';
 const one = (r: Row | undefined) => (r ? JSON.parse(r['data']) : null);
 const many = (l: Row[]) => l.map((r) => JSON.parse(r['data']));
 
-const user = (r: Row | undefined): User | null => (r ? { id: r['id'], username: r['username'], displayName: r['display_name'], passwordHash: r['password_hash'], role: r['role'], disabled: r['disabled'] === 1, createdAt: r['created_at'] } : null);
+const user = (r: Row | undefined): User | null => (r ? { id: r['id'], username: r['username'], displayName: r['display_name'], passwordHash: r['password_hash'], role: r['role'], disabled: r['disabled'] === 1, createdAt: r['created_at'], prefs: JSON.parse(r['prefs']) } : null);
 const session = (r: Row | undefined): Session | null => (r ? { id: r['id'], digest: r['digest'], user: r['user_id'], expiresAt: r['expires_at'] } : null);
 const grant = (r: Row): Grant => ({ subject: r['subject'], group: r['group_id'], member: r['member'], open: r['open'] === 1 });
 const gate = (r: Row | undefined): Gate | null => (r ? { group: r['group_id'], owner: r['owner'], password: r['password'] } : null);
@@ -26,9 +26,9 @@ export function sqliteStore(db: Db): Store {
     user: async (id) => user(db.get('SELECT * FROM users WHERE id = ?', id)),
     userByName: async (n) => user(db.get('SELECT * FROM users WHERE username = ?', n)),
     users: async () => db.all('SELECT * FROM users ORDER BY created_at, rowid').map((r) => user(r)!),
-    saveUser: async (u) => void db.run(`INSERT INTO users VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT (id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name, password_hash = excluded.password_hash, role = excluded.role, disabled = excluded.disabled`,
-      u.id, u.username, u.displayName, u.passwordHash, u.role, Number(u.disabled), u.createdAt),
+    saveUser: async (u) => void db.run(`INSERT INTO users VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT (id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name, password_hash = excluded.password_hash, role = excluded.role, disabled = excluded.disabled, prefs = excluded.prefs`,
+      u.id, u.username, u.displayName, u.passwordHash, u.role, Number(u.disabled), u.createdAt, JSON.stringify(u.prefs)),
     session: async (d) => session(db.get('SELECT * FROM sessions WHERE digest = ?', d)),
     saveSession: async (s) => void db.run('INSERT INTO sessions VALUES (?,?,?,?) ON CONFLICT (digest) DO UPDATE SET expires_at = excluded.expires_at', s.digest, s.id, s.user, s.expiresAt),
     deleteSession: async (d) => void db.run('DELETE FROM sessions WHERE digest = ?', d),

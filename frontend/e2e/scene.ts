@@ -19,4 +19,9 @@ export async function stranger(browser: Browser) {
   await p.goto('/'); expect(await p.evaluate(() => innerWidth), 'mismo ancho que el proyecto').toBe(viewport!.width); return p;
 }
 export async function enter(p: Page, g: { url: string; password: string }, who: string) { await p.goto(g.url); await p.getByLabel(/Contraseña/).fill(g.password); await p.getByRole('button', { name: 'Entrar' }).click(); await p.getByRole('button', { name: who, exact: true }).click(); }
+/** Está dentro del grupo y el servidor sabe que es esa persona. */
+export async function isMember(p: Page, g: { id: string }, who: string) {
+  await expect(p.getByRole('link', { name: 'Ajustes del grupo' })).toBeVisible(); const l = await call(p.request, 'get', `/groups/${g.id}/me`);
+  expect(l.members.find((m: any) => m.id === l.me)?.name).toBe(who);
+}
 export { CLAVE };

@@ -1,0 +1,46 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import type { Member } from '@core/domain/group';
+import { del, newId, post } from '../core/api';
+import { Data } from '../core/data';
+import { Here } from '../core/here';
+import { Toast } from '../core/toast';
+import { Icon } from '../ui/icon';
+import { Invite } from '../ui/invite';
+import { Topbar } from '../ui/topbar';
+import { WeightsEditor } from '../ui/weights-editor';
+
+@Component({
+  selector: 'page-group-settings', imports: [FormsModule, RouterLink, Icon, Invite, Topbar, WeightsEditor], changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `@if (data.group(); as g) { <ui-topbar [back]="'/g/' + group()" heading="Ajustes del grupo"/><main class="page">
+    <section class="panel"><h2>Reparto habitual</h2><p class="muted">Cómo se divide un gasto cuando es de todos.</p><ui-weights [members]="g.members" [currency]="g.currency" (save)="data.say({ type: 'group.edit', changes: { members: $event } }, 'Reparto guardado')"/></section>
+    <section class="panel"><h2>Personas</h2><ul>@for (m of active(); track m.id) { <li><span class="grow">{{ m.name }}@if (m.id === here.lobby()?.me) {&ngsp;<span class="badge">tú</span>}</span><button class="btn" type="button" [attr.aria-expanded]="editing() === m.id" (click)="edit(m)">Editar<span class="sr"> a {{ m.name }}</span></button>
+        @if (editing() === m.id) { <form (ngSubmit)="rename(m)"><label class="field"><span>Nombre</span><input name="n" [(ngModel)]="name" maxlength="40" autocomplete="off" required></label><div class="acts"><button class="btn primary">Guardar</button>@if (m.id !== here.lobby()?.me) { <button class="btn danger" type="button" (click)="leave(m)">Quitar del grupo</button> }</div></form> }</li> }</ul>
+      <form class="add" (ngSubmit)="add()"><label class="field"><span>Añadir a alguien</span><input name="o" [(ngModel)]="other" maxlength="40" autocomplete="off"></label><button class="btn"><ui-icon name="plus"/>Añadir</button></form>
+      @if (gone().length) { <h3>Ya no participan</h3><p class="small muted">No salen en los gastos nuevos. Los suyos se conservan.</p><ul>@for (m of gone(); track m.id) { <li><span class="grow muted">{{ m.name }}</span><button class="btn" type="button" (click)="back(m)">Volver a añadir<span class="sr"> a {{ m.name }}</span></button></li> }</ul> }</section>
+    <section class="panel"><h2>Invitar</h2><ui-invite [group]="g.id" [name]="g.name" [version]="lock()"/></section>
+    <form class="panel" (ngSubmit)="data.say({ type: 'group.edit', changes: { name: title } }, 'Nombre guardado')"><h2>Nombre del grupo</h2><label class="field"><span>Nombre</span><input name="t" [(ngModel)]="title" maxlength="80" autocomplete="off" required></label><button class="btn">Guardar nombre</button></form>
+    @if (here.lobby()?.owner) { <form class="panel" (ngSubmit)="renew()"><h2>Cambiar la contraseña</h2><p class="muted">Se inventa una nueva. La anterior deja de servir para entrar.</p><label class="check"><input type="checkbox" name="s" [(ngModel)]="close">Pedirla otra vez a quienes ya están dentro</label><button class="btn">Cambiar contraseña</button></form> }
+    <section class="panel"><h2>En este dispositivo</h2><p>Eres <b>{{ data.members().get(here.lobby()?.me ?? '')?.name }}</b>.</p><a class="btn" [routerLink]="['/g', g.id]" [queryParams]="{ cambiar: 1 }"><ui-icon name="users"/>Cambiar quién soy</a>
+      @if (!here.lobby()?.owner) { <button class="btn danger" type="button" (click)="forget()">Quitar de mi lista</button><p class="small muted">Para volver harán falta el enlace y la contraseña. A los demás no les afecta.</p> }</section></main> }`,
+  styles: `ul{list-style:none;padding:0;display:grid} li{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.5rem 0;border-top:1px solid var(--line)} li:first-child{border:0} li .grow{flex:1 1 8rem;overflow-wrap:anywhere} li form{flex:1 1 100%;display:grid;gap:.7rem;padding-bottom:.4rem} .acts,.add{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end} .add .field{flex:1 1 11rem}`,
+})
+export class GroupSettingsPage {
+  readonly data = inject(Data); readonly here = inject(Here); private readonly toast = inject(Toast); private readonly router = inject(Router);
+  readonly group = input.required<string>(); readonly editing = signal(''); readonly lock = signal(0);
+  readonly active = computed(() => this.data.group()?.members.filter((m) => m.active) ?? []); readonly gone = computed(() => this.data.group()?.members.filter((m) => !m.active) ?? []);
+  title = this.data.group()?.name ?? ''; name = ''; other = ''; close = false;
+  edit(m: Member) { this.name = m.name; this.editing.set(this.editing() === m.id ? '' : m.id); }
+  private change(m: Member, x: Partial<Member>, text: string) { return this.data.say({ type: 'group.edit', changes: { members: [{ id: m.id, ...x }] } }, text); }
+  async rename(m: Member) { if (await this.change(m, { name: this.name }, 'Nombre guardado')) this.editing.set(''); }
+  async leave(m: Member) { if (await this.change(m, { active: false }, `${m.name} ya no participa`)) this.editing.set(''); }
+  back(m: Member) { return this.change(m, { active: true }, `${m.name} vuelve a participar`); }
+  async add() {
+    const name = this.other.trim(); if (!name) return;
+    const r = await this.data.say({ type: 'member.add', member: { id: newId(), name } }, `${name} ya está en el grupo`); if (!r) return;
+    this.other = ''; if (!r.group.members.at(-1)!.weight) this.toast.show(`${name} empieza sin participar: ajusta el reparto habitual`);
+  }
+  async renew() { if (await this.toast.try(() => post(`/groups/${this.group()}/invitation`, { closeSessions: this.close }), 'Contraseña cambiada')) { this.lock.update((n) => n + 1); this.close = false; } }
+  async forget() { if (await this.toast.try(() => del(`/groups/${this.group()}/me`), 'Quitado de tu lista')) await this.router.navigateByUrl('/'); }
+}

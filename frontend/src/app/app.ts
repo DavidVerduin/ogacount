@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, ElementRef, inject, viewChild } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { Look } from './core/look';
+import { Prefs } from './core/prefs';
 import { Toast } from './core/toast';
 
 @Component({
@@ -13,7 +13,7 @@ import { Toast } from './core/toast';
 export class App {
   readonly toast = inject(Toast); private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
   constructor() {
-    inject(Look);
+    inject(Prefs);
     // Popover: se vuelve a abrir con cada aviso para quedar por encima de los diálogos modales.
     effect(() => { const n = this.toast.items().length, el = this.box().nativeElement; if (el.matches(':popover-open')) el.hidePopover(); if (n) el.showPopover(); });
   }

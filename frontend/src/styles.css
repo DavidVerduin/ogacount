@@ -17,8 +17,8 @@ button,input,select,textarea{font:inherit;color:inherit} button{cursor:pointer;t
 .btn.icon{width:48px;padding:0;flex:none;color:var(--text)}
 .field{display:grid;gap:.35rem} .field>span{font-size:.9rem;color:var(--muted);font-weight:500}
 .field input,.field select,.field textarea,.input{width:100%;min-height:48px;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text)}
-.panel{background:var(--surface);border-radius:var(--r);padding:1.1rem;display:grid;gap:.9rem;box-shadow:var(--shadow)}
-.page{max-width:720px;margin:0 auto;padding:.5rem 1rem 6rem;display:grid;gap:1rem;align-content:start}
+.panel{background:var(--surface);border-radius:var(--r);padding:1.1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;box-shadow:var(--shadow)}
+.page{max-width:720px;margin:0 auto;padding:.5rem 1rem 6rem;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-content:start}
 .check{display:flex;gap:.7rem;align-items:center;min-height:44px} .check input{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .muted{color:var(--muted)} .small{font-size:.88rem} .error{color:var(--out);font-weight:600} .grow{flex:1;min-width:0} .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .row{display:flex;gap:.7rem;align-items:center}
 .badge{font-size:.75rem;font-weight:600;background:var(--raised);border-radius:99px;padding:.1rem .55rem}
