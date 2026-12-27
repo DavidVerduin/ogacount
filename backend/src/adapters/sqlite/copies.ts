@@ -28,10 +28,15 @@ export function takeCopy(source: string, dir: string, day: string, keep = 14): v
     const db = open(source);
     try { db.exec('PRAGMA busy_timeout = 5000'); db.exec(`VACUUM INTO '${part.replaceAll("'", "''")}'`); } finally { db.close(); }
     verify(part);
-    const f = fs.openSync(part, 'r+'); try { fs.fsyncSync(f); } finally { fs.closeSync(f); }
     fs.renameSync(part, at(dir, day));
   } finally { clean(); }
   for (const old of listCopies(dir).slice(Math.max(1, keep))) fs.rmSync(at(dir, old));
+}
+
+/** Hace la del día si falta. Con `check`, también si la que hay está dañada, como puede quedar tras un corte de luz. Devuelve si la ha hecho. */
+export function dailyCopy(source: string, dir: string, day: string, keep: number, check: boolean): boolean {
+  if (listCopies(dir).includes(day)) try { if (check) verify(at(dir, day)); return false; } catch { /* dañada: se repite */ }
+  takeCopy(source, dir, day, keep); return true;
 }
 
 /** Pone una copia en el sitio de la base, con la aplicación parada. Lo que hubiera se aparta en `aside`, nunca se borra: devuelve si había algo. */
