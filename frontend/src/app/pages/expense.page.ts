@@ -1,0 +1,124 @@
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { applyToExpense, createExpense } from '@core/application/apply';
+import type { ExpenseRecord } from '@core/application/ports';
+import { evaluate, hasOperation, press } from '@core/domain/calc';
+import { breakdown, checkExpense, totalOf } from '@core/domain/expense';
+import { weightsFor, weightsOf } from '@core/domain/group';
+import { money } from '@core/domain/money';
+import { RuleError } from '@core/domain/rule';
+import { everyone } from '@core/domain/split';
+import { plain, readAmount } from '../core/amount';
+import { newId, type Order } from '../core/api';
+import { Data } from '../core/data';
+import { whoPaid } from '../core/describe';
+import { draftOf, readDraft, writeDraft, type Draft } from '../core/draft';
+import { Here } from '../core/here';
+import { today } from '../core/when';
+import { Icon } from '../ui/icon';
+import { Keypad } from '../ui/keypad';
+import { paidBy, PayersEditor } from '../ui/payers-editor';
+import { SharesEditor } from '../ui/shares-editor';
+import { Sheet } from '../ui/sheet';
+import { Topbar } from '../ui/topbar';
+
+type Changes = Extract<Order, { type: 'expense.edit' }>['changes'];
+const key = (l: readonly object[]) => JSON.stringify(l.map((x) => JSON.stringify(Object.entries(x).sort())).sort());
+
+/** Apuntar o modificar un gasto. Con el importe y el nombre basta: pagas tú, hoy y entre todos. */
+@Component({
+  selector: 'page-expense', imports: [RouterLink, Icon, Keypad, PayersEditor, SharesEditor, Sheet, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `@if (draft(); as d) { <ui-topbar [back]="'/g/' + group()" [heading]="old() ? 'Modificar gasto' : 'Gasto nuevo'">@if (old(); as o) { <a class="btn ghost icon" [routerLink]="['/g', group(), 'gasto', 'nuevo']" [queryParams]="{ copia: o.id }" aria-label="Duplicar"><ui-icon name="copy"/></a><button class="btn ghost icon" type="button" (click)="remove()" aria-label="Borrar"><ui-icon name="trash"/></button> }</ui-topbar>
+    <main><form (submit)="$event.preventDefault(); save()">
+      @if (restored()) { <p class="note" role="status"><span class="grow">Sigues donde lo dejaste.</span><button class="btn ghost" type="button" (click)="reset()">Empezar de cero</button></p> }
+      <output class="amount num" [class.empty]="!d.amount" aria-live="polite" aria-label="Importe"><span>{{ d.amount || '0' }}</span>@if (op()) { <small>= {{ total() === null ? 'no válido' : cash(total()!) }}</small> } @else { <small>{{ symbol() }}</small> }</output>
+      <input #title class="input" [value]="d.title" (input)="set({ title: $any($event.target).value })" maxlength="80" placeholder="¿Qué has pagado?" aria-label="Nombre" autocomplete="off" enterkeyhint="done">
+      <div class="opts"><button class="btn" type="button" (click)="paying.open()"><span class="sr">Quién ha pagado: </span><span class="ell">{{ payer() }}</span><ui-icon name="down"/></button><label><span class="sr">Fecha</span><input class="input" type="date" [value]="d.date" (change)="setDate($any($event.target))"></label></div>
+      @if (ticket()) { <p class="small muted">Ticket de {{ record().items.length }} líneas.</p> } @else { <button class="btn split" type="button" (click)="sharing.open()"><span class="sr">Cómo se reparte: </span><span class="ell grow">{{ split() }}</span><b class="num">{{ mine() }}</b><ui-icon name="down"/></button> }
+      @if (preview().length) { <p class="who small" aria-label="Cómo queda">@for (p of preview(); track p.name) { <span>{{ p.name }} <b class="num">{{ p.amount }}</b></span> }</p> }
+      <input class="input" [value]="d.note" (input)="set({ note: $any($event.target).value })" maxlength="500" placeholder="Añadir nota" aria-label="Nota" autocomplete="off" enterkeyhint="done">
+      @if (tried() && problem()) { <p class="error" role="alert">{{ problem() }}</p> }
+      @if (!ticket()) { <ui-keypad (key)="press($event)" (enter)="save()"/> }<button class="btn primary save" [disabled]="busy()">{{ old() ? 'Guardar cambios' : 'Guardar' }}</button></form></main>
+    <ui-sheet #paying heading="¿Quién ha pagado?" (closed)="paid()"><ui-payers [members]="people()" [me]="me()" [total]="total() ?? 0" [currency]="currency()" [payers]="d.payers" (payersChange)="set({ payers: $event })" (done)="paying.close()"/></ui-sheet>
+    <ui-sheet #sharing heading="¿Entre quién?"><ui-shares [members]="people()" [weights]="weights()" [portion]="portion()" [total]="total() ?? 0" [currency]="currency()" [shares]="d.shares" (sharesChange)="set({ shares: $event })"/><button class="btn primary" type="button" (click)="sharing.close()">Listo</button></ui-sheet>
+    <ui-sheet #mismatch heading="Los pagos no cuadran"><p>{{ gap() }}</p><button class="btn primary" type="button" (click)="mismatch.close(); paying.open()">Revisar quién ha pagado</button><button class="btn" type="button" (click)="usePaid(); mismatch.close(); save()">El gasto es de {{ cash(paidSum()) }}</button></ui-sheet> }`,
+  styles: `main{max-width:560px;margin:0 auto;padding:.2rem 1rem calc(1rem + env(safe-area-inset-bottom))} form{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem} .amount{display:flex;flex-wrap:wrap;gap:0 .5rem;justify-content:center;align-items:baseline;font-size:clamp(2.4rem,12vw,3.4rem);min-height:1.4em;overflow-wrap:anywhere;text-align:center} .amount small{font-size:.5em} .amount.empty{color:var(--muted)}
+    .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:.6rem} .opts .btn{width:100%;min-width:0} .split{text-align:left} .opts ui-icon,.split ui-icon{color:var(--muted)} .split .num{white-space:nowrap} .who{display:flex;flex-wrap:wrap;gap:.1rem 1rem;color:var(--muted);padding:0 .2rem} .note{display:flex;flex-wrap:wrap;align-items:center;background:var(--raised);border-radius:14px;padding-left:1rem} .save{min-height:52px}
+    @media(min-width:960px){main{max-width:480px}}`,
+})
+export class ExpensePage implements OnInit {
+  readonly data = inject(Data); private readonly router = inject(Router); private readonly here = inject(Here);
+  readonly group = input.required<string>(); readonly expense = input<string>(); /** Gasto que se duplica. */ readonly copia = input<string>();
+  private readonly titleBox = viewChild<ElementRef<HTMLInputElement>>('title'); private readonly mismatch = viewChild<Sheet>('mismatch');
+  readonly draft = signal<Draft | null>(null); readonly old = signal<ExpenseRecord | null>(null); readonly restored = signal(false); readonly tried = signal(false); readonly busy = signal(false);
+  private start!: Draft; private readonly id = newId(); private readonly item = newId(); /** La primera cifra sustituye al importe que había, como en una calculadora. */ private fresh = false; private done = false;
+
+  readonly me = computed(() => this.here.lobby()?.me ?? null); readonly currency = computed(() => this.data.group()!.currency);
+  readonly cash = (c: number) => money(c, this.currency()); readonly symbol = computed(() => this.cash(0).replace(/[\d.,\s\u202f]/g, ''));
+  readonly ticket = computed(() => { const o = this.old(); return !!o && (o.items.length !== 1 || !!o.extras.length); });
+  readonly op = computed(() => hasOperation(this.draft()!.amount)); readonly total = computed(() => (this.ticket() ? totalOf(this.old()!) : evaluate(this.draft()!.amount)));
+  readonly weights = computed(() => { const g = this.data.group()!, o = this.old(); return weightsFor(g, o?.weights ?? weightsOf(g)); });
+  /** Quienes participan ahora y quienes ya estaban en este gasto. */
+  readonly people = computed(() => { const o = this.old(), there = new Set(o ? [...o.payers.map((p) => p.member), ...o.items.flatMap((i) => i.shares.map((s) => s.member))] : []); return this.data.group()!.members.filter((m) => m.active || there.has(m.id)); });
+  /** El gasto tal como quedaría. Lo calculan las mismas funciones que usa el servidor al guardar. */
+  readonly record = computed<ExpenseRecord>(() => { const o = this.old(), g = this.data.group()!; return o ? applyToExpense(o, { id: '', ...this.edit(o) }, g) : createExpense({ id: '', ...this.creation() }, g, 0); });
+  readonly result = computed(() => breakdown(this.record())); readonly portion = computed(() => this.result().items.get(this.record().items[0]?.id ?? '') ?? { shares: new Map<string, number>(), unassigned: 0 });
+  readonly name = (id: string) => this.data.members().get(id)?.name ?? 'Alguien';
+  readonly payer = computed(() => whoPaid(this.record(), this.me(), this.name));
+  readonly split = computed(() => {
+    const l = this.draft()!.shares, all = everyone(this.weights());
+    return key(l) === key(all) ? 'Entre todos' : !l.length ? 'Entre nadie' : l.length === 1 ? `Solo ${l[0]!.member === this.me() ? 'tú' : this.name(l[0]!.member)}` : l.some((s) => s.mode === 'fixed') ? 'Reparto a medida' : `Entre ${l.length} de ${this.people().length}`;
+  });
+  readonly mine = computed(() => { const v = this.result().shares.get(this.me() ?? ''); return !this.total() ? '' : v ? `Te tocan ${this.cash(v)}` : 'No participas'; });
+  /** En grupos grandes, el detalle está en el panel. */
+  readonly preview = computed(() => { const s = this.result().shares, l = this.people().filter((m) => s.get(m.id)); return l.length > 1 && l.length <= 6 ? l.map((m) => ({ name: m.name, amount: this.cash(s.get(m.id)!) })) : []; });
+  readonly paidSum = computed(() => paidBy(this.draft()!.payers));
+  readonly gap = computed(() => { const t = this.total() ?? 0, p = this.paidSum(); return `Entre todos suman ${this.cash(p)} y el gasto es de ${this.cash(t)}: ${p < t ? 'faltan' : 'sobran'} ${this.cash(Math.abs(t - p))}.`; });
+  readonly problem = computed(() => {
+    const d = this.draft()!; if (this.total() === null) return 'El importe no es válido'; if (!this.total() && !this.ticket()) return 'Escribe el importe'; if (!d.title.trim()) return 'Ponle un nombre al gasto';
+    if (d.payers.some((p) => readAmount(p.amount) === null)) return 'Revisa lo que ha pagado cada uno'; if (!d.shares.length && !this.ticket()) return 'Elige entre quién se reparte';
+    try { checkExpense(this.record(), new Set(this.data.group()!.members.map((m) => m.id)), this.currency()); return ''; } catch (e) { if (e instanceof RuleError) return e.message; throw e; }
+  });
+  constructor() { effect(() => { const d = this.draft(); if (d) untracked(() => this.keep(d)); }); }
+
+  ngOnInit() {
+    const id = this.expense(), o = id ? this.data.expense(id) : undefined;
+    if (id && (!o || o.deleted)) { void this.router.navigate(['/g', this.group()], { replaceUrl: true }); return; }
+    this.old.set(o ?? null); const copy = this.copia() ? this.data.expense(this.copia()!) : undefined; this.start = o ? draftOf(o) : copy ? { ...draftOf(copy), date: today() } : this.blank();
+    const saved = copy ? null : readDraft(this.group(), this.slot(), o?.seq ?? 0); this.restored.set(!!saved); this.fresh = !!(o || copy) && !saved; this.draft.set(saved ?? this.start);
+  }
+  private blank(): Draft { const g = this.data.group()!; return { title: '', date: today(), note: '', amount: '', payers: [{ member: this.me() ?? g.members[0]!.id, amount: '' }], shares: everyone(weightsOf(g).map((w) => [w.member, w.weight] as const)) }; }
+  private slot() { return this.expense() ?? 'nuevo'; }
+  private changed(d: Draft) { return JSON.stringify(d) !== JSON.stringify(this.start); }
+  /** Se guarda en el dispositivo a cada cambio: cerrar o recargar no pierde nada. */
+  private keep(d: Draft) { if (!this.done) writeDraft(this.group(), this.slot(), this.old()?.seq ?? 0, this.changed(d) ? d : null); }
+  set(x: Partial<Draft>) { this.draft.update((d) => ({ ...d!, ...x })); }
+  reset() { this.start = this.old() ? this.start : this.blank(); this.draft.set(this.start); this.restored.set(false); this.tried.set(false); this.fresh = !!this.old(); }
+  setDate(box: HTMLInputElement) { if (box.value) this.set({ date: box.value }); else box.value = this.draft()!.date; }
+  press(k: string) { this.set({ amount: press(this.fresh && /^[\d,]$/.test(k) ? '' : this.draft()!.amount, k) }); this.fresh = false; }
+
+  private payers(): ExpenseRecord['payers'] {
+    const l = this.draft()!.payers.map((p) => ({ member: p.member, amount: readAmount(p.amount) || null })), given = l.filter((p) => p.amount);
+    return given.length > 1 || (given[0] && given[0].amount !== this.total()) ? given : [{ member: (given[0] ?? l[0]!).member, amount: null }];
+  }
+  private creation(): Extract<Order, { type: 'expense.create' }> { const d = this.draft()!; return { type: 'expense.create', expense: { id: this.id, title: d.title.trim(), date: d.date, note: d.note.trim(), payers: this.payers(), items: [{ id: this.item, name: '', amount: this.total() ?? 0, shares: d.shares }] } }; }
+  /** Solo lo que ha cambiado: así no se pisa lo que otro haya tocado a la vez. */
+  private edit(o: ExpenseRecord): Extract<Order, { type: 'expense.edit' }> {
+    const d = this.draft()!, c: Changes = {}, payers = this.payers(), i = o.items[0]; if (d.title.trim() !== o.title) c.title = d.title.trim(); if (d.date !== o.date) c.date = d.date; if (d.note.trim() !== o.note) c.note = d.note.trim();
+    if (key(payers) !== key(o.payers)) c.payers = payers;
+    if (!this.ticket() && i) { const amount = this.total() ?? 0, x = { ...(amount !== i.amount ? { amount } : {}), ...(key(d.shares) !== key(i.shares) ? { shares: d.shares } : {}) }; if (Object.keys(x).length) c.items = [{ id: i.id, ...x }]; }
+    return { type: 'expense.edit', expense: o.id, changes: c };
+  }
+  /** Si aún no hay importe, el total es lo que han puesto entre todos. */
+  paid() { if (!this.draft()!.amount && this.paidSum()) this.usePaid(); }
+  usePaid() { this.set({ amount: plain(this.paidSum()).replace(',00', '') }); }
+  async save() {
+    if (this.busy()) return; this.tried.set(true);
+    if (this.problem()) { if (this.total() && !this.draft()!.title.trim()) this.titleBox()!.nativeElement.focus(); return; }
+    const p = this.record().payers; if (!this.ticket() && p.some((x) => x.amount !== null) && this.paidSum() !== this.total()) { this.mismatch()!.open(); return; }
+    const o = this.old(), order = o ? this.edit(o) : this.creation(); if (o && !Object.keys(this.edit(o).changes).length) return this.leave();
+    this.busy.set(true); try { if (await this.data.say(order, o ? 'Cambios guardados' : 'Gasto guardado')) await this.leave(); } finally { this.busy.set(false); }
+  }
+  async remove() { if (await this.data.say({ type: 'expense.delete', expense: this.old()!.id }, 'Gasto borrado')) await this.leave(); }
+  private leave() { this.done = true; writeDraft(this.group(), this.slot(), 0, null); return this.router.navigate(['/g', this.group()]).then(() => {}); }
+}

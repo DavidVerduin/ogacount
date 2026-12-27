@@ -13,6 +13,8 @@ Las reglas viven en `core/`, que no conoce ni la web ni la base de datos. Lo que
 - Los pagos sugeridos se emparejan en un orden fijo: al hacer uno, los demás no cambian.
 - Se comprueba con miles de casos aleatorios en cada PR. Cada noche se prueban muchos más y se introducen errores a propósito para ver si algún test los detecta.
 
+- La interfaz enseña cómo queda un gasto con las mismas funciones que usa el servidor al guardarlo: no pueden dar resultados distintos.
+
 ## API para otras aplicaciones
 La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. Se describe sola en `/api/v1/openapi.json`, y un test compara esa descripción con las respuestas reales.
 

@@ -5,6 +5,7 @@ import { Data } from '../core/data';
 import { Here } from '../core/here';
 import { Session } from '../core/session';
 import { Icon } from '../ui/icon';
+import { ExpenseList } from '../ui/expense-list';
 import { Help } from '../ui/help';
 import { Invite } from '../ui/invite';
 import { Topbar } from '../ui/topbar';
@@ -12,7 +13,7 @@ import { Topbar } from '../ui/topbar';
 type Step = 'puerta' | 'quien' | 'dentro';
 /** Un grupo. Quien llega con el enlace pone la contraseña, dice quién es y ya está dentro. */
 @Component({
-  selector: 'page-group', imports: [FormsModule, RouterLink, Help, Icon, Invite, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'page-group', imports: [FormsModule, RouterLink, ExpenseList, Help, Icon, Invite, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@switch (step()) {
     @case ('puerta') { <main class="door"><img src="favicon.svg" alt="" width="64" height="64"><h1 tabindex="-1">Entrar en el grupo</h1>
       <form class="panel" (ngSubmit)="enter()"><label class="field"><span>Contraseña que te han pasado con el enlace</span><input name="p" [(ngModel)]="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cuatro palabras" required></label>
@@ -25,7 +26,7 @@ type Step = 'puerta' | 'quien' | 'dentro';
         @else { <button class="btn ghost" type="button" (click)="adding.set(true)">No estoy en la lista</button> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }</div></main> }
     @case ('dentro') { <ui-topbar back="/" [heading]="data.group()!.name"><a class="btn ghost icon" [routerLink]="['/g', group(), 'ajustes']" aria-label="Ajustes del grupo"><ui-icon name="settings"/></a></ui-topbar><main class="page"><ui-help/>
-      @if (alone()) { <section class="panel"><h2>Invita a los demás</h2><ui-invite [group]="group()" [name]="data.group()!.name"/></section> }<p class="muted">Aquí se verán los gastos del grupo.</p></main> }
+      @if (alone() && data.expenses().length) { <p class="small muted">Nadie más ha entrado todavía. <a [routerLink]="['/g', group(), 'ajustes']">Invitar</a></p> } @else if (alone()) { <section class="panel"><h2>Invita a los demás</h2><ui-invite [group]="group()" [name]="data.group()!.name"/></section> }<ui-expenses/></main> }
     @default { @if (error()) { <main class="door"><h1 tabindex="-1">No se ha podido abrir</h1><p role="alert">{{ error() }}</p><button class="btn primary" type="button" (click)="open(group())">Volver a intentarlo</button></main> } }
   }`,
   styles: `.door{min-height:100dvh;display:grid;gap:1rem;align-content:center;justify-content:center;justify-items:center;grid-template-columns:min(420px,calc(100vw - 2rem));padding:2rem 0} .door .panel{width:100%} h1{text-align:center;overflow-wrap:anywhere} h1:focus{outline:none} ul{list-style:none;padding:0;display:grid;gap:.6rem} li .btn{width:100%} li>.btn{text-align:left;min-height:56px;font-size:1.05rem;overflow-wrap:anywhere} form:not(.panel),.doubt{display:grid;gap:.7rem} .doubt{padding:.8rem 0 .4rem}`,

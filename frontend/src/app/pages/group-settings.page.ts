@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { Member } from '@core/domain/group';
 import { del, newId, post } from '../core/api';
 import { Data } from '../core/data';
+import { dropDrafts } from '../core/draft';
 import { Here } from '../core/here';
 import { Toast } from '../core/toast';
 import { Icon } from '../ui/icon';
@@ -42,5 +43,5 @@ export class GroupSettingsPage {
     this.other = ''; if (!r.group.members.at(-1)!.weight) this.toast.show(`${name} empieza sin participar: ajusta el reparto habitual`);
   }
   async renew() { if (await this.toast.try(() => post(`/groups/${this.group()}/invitation`, { closeSessions: this.close }), 'Contraseña cambiada')) { this.lock.update((n) => n + 1); this.close = false; } }
-  async forget() { if (await this.toast.try(() => del(`/groups/${this.group()}/me`), 'Quitado de tu lista')) await this.router.navigateByUrl('/'); }
+  async forget() { if (await this.toast.try(() => del(`/groups/${this.group()}/me`), 'Quitado de tu lista')) { dropDrafts(this.group()); await this.router.navigateByUrl('/'); } }
 }
