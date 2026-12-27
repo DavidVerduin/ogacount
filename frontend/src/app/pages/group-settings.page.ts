@@ -5,6 +5,7 @@ import type { Member } from '@core/domain/group';
 import { del, newId, post } from '../core/api';
 import { Data } from '../core/data';
 import { dropDrafts } from '../core/draft';
+import { Visits } from '../core/visits';
 import { Here } from '../core/here';
 import { Toast } from '../core/toast';
 import { Icon } from '../ui/icon';
@@ -28,7 +29,7 @@ import { WeightsEditor } from '../ui/weights-editor';
   styles: `ul{list-style:none;padding:0;display:grid} li{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.5rem 0;border-top:1px solid var(--line)} li:first-child{border:0} li .grow{flex:1 1 8rem;overflow-wrap:anywhere} li form{flex:1 1 100%;display:grid;gap:.7rem;padding-bottom:.4rem} .acts,.add{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end} .add .field{flex:1 1 11rem}`,
 })
 export class GroupSettingsPage {
-  readonly data = inject(Data); readonly here = inject(Here); private readonly toast = inject(Toast); private readonly router = inject(Router);
+  readonly data = inject(Data); readonly here = inject(Here); private readonly visits = inject(Visits); private readonly toast = inject(Toast); private readonly router = inject(Router);
   readonly group = input.required<string>(); readonly editing = signal(''); readonly lock = signal(0);
   readonly active = computed(() => this.data.group()?.members.filter((m) => m.active) ?? []); readonly gone = computed(() => this.data.group()?.members.filter((m) => !m.active) ?? []);
   title = this.data.group()?.name ?? ''; name = ''; other = ''; close = false;
@@ -43,5 +44,5 @@ export class GroupSettingsPage {
     this.other = ''; if (!r.group.members.at(-1)!.weight) this.toast.show(`${name} empieza sin participar: ajusta el reparto habitual`);
   }
   async renew() { if (await this.toast.try(() => post(`/groups/${this.group()}/invitation`, { closeSessions: this.close }), 'Contraseña cambiada')) { this.lock.update((n) => n + 1); this.close = false; } }
-  async forget() { if (await this.toast.try(() => del(`/groups/${this.group()}/me`), 'Quitado de tu lista')) { dropDrafts(this.group()); await this.router.navigateByUrl('/'); } }
+  async forget() { if (await this.toast.try(() => del(`/groups/${this.group()}/me`), 'Quitado de tu lista')) { dropDrafts(this.group()); this.visits.forget(this.group()); await this.router.navigateByUrl('/'); } }
 }

@@ -1,6 +1,8 @@
 /** Fechas para leer. Siempre las del calendario de quien mira. */
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const today = () => iso(new Date());
+/** El día y la hora de un instante. */
+export const dayOf = (ms: number) => dayName(iso(new Date(ms))), timeOf = (ms: number) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 /** «Hoy», «Ayer» o «sábado, 26 de diciembre», con el año si no es el actual. */
 export function dayName(date: string): string {
   const now = new Date(), [y, m, d] = date.split('-').map(Number) as [number, number, number];

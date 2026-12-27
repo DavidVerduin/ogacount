@@ -20,10 +20,11 @@ import { PasteLines } from '../ui/paste-lines';
 import { Sheet } from '../ui/sheet';
 import { Topbar } from '../ui/topbar';
 import { Totals } from '../ui/totals';
+import { Dock } from '../ui/dock';
 
 /** Un ticket. Tocar una línea es apuntarse o quitarse; todo lo demás está a un toque más. */
 @Component({
-  selector: 'page-ticket', imports: [RouterLink, ExtraEditor, Icon, LineEditor, PasteLines, Sheet, Topbar, Totals], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'page-ticket', imports: [Dock, RouterLink, ExtraEditor, Icon, LineEditor, PasteLines, Sheet, Topbar, Totals], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (ticket(); as e) { <ui-topbar [back]="'/g/' + group()" [heading]="e.title"><button class="btn ghost icon" type="button" (click)="invite()" aria-label="Compartir el ticket"><ui-icon name="share"/></button><a class="btn ghost icon" [routerLink]="['/g', group(), 'gasto', e.id]" aria-label="Nombre, fecha y quién pagó"><ui-icon name="edit"/></a></ui-topbar>
     <main class="page"><section class="head"><p><b class="num big">{{ cash(goal()) }}</b>&ngsp;<span class="muted">{{ who() }} · {{ day() }}</span></p>
         <div class="track" aria-hidden="true"><i [style.width.%]="progress()"></i></div><p role="status" [class.miss]="gaps().length">{{ gaps().length ? gaps().join(' · ') : e.items.length ? 'Todo repartido' : 'Añade las líneas del ticket' }}</p><p class="small muted seen">{{ seen() }}</p></section>
@@ -32,8 +33,8 @@ import { Totals } from '../ui/totals';
       @if (empty(); as n) { <button class="btn" type="button" (click)="everyone(n)"><ui-icon name="users"/>Entre todos: {{ n === 1 ? 'la línea sin nadie' : 'las ' + n + ' sin nadie' }}</button> }
       <form class="panel" (submit)="$event.preventDefault(); add()" aria-label="Añadir una línea"><div class="new"><input #what class="input" [value]="name()" (input)="name.set($any($event.target).value)" (keydown.enter)="next($event)" (paste)="pasted($event)" maxlength="120" placeholder="3 cañas" aria-label="Qué es" autocomplete="off" enterkeyhint="next"><input #price class="input num" [value]="amount()" (input)="amount.set($any($event.target).value)" maxlength="12" placeholder="7,50" aria-label="Importe de la línea" inputmode="decimal" autocomplete="off" enterkeyhint="done"><button class="btn primary icon" aria-label="Añadir línea"><ui-icon name="plus"/></button></div>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }@if (lack() > 0 && e.items.length) { <button class="btn ghost" type="button" (click)="rest()">Añadir lo que falta: {{ cash(lack()) }}</button> }</form>
-      <div class="acts"><button class="btn" type="button" (click)="paste('')">Pegar ticket</button><button class="btn" type="button" (click)="openExtra(null)">Propina o descuento</button>@if (e.items.length) { <button class="btn ghost" type="button" (click)="simplify()">Dejarlo en un solo importe</button> }</div></main>
-    <footer><div><output aria-live="polite">Te tocan <b class="num">{{ mine() }}</b></output><button class="btn" type="button" (click)="totals.open()">Ver a todos</button></div></footer>
+      <div class="acts"><button class="btn" type="button" (click)="paste('')">Pegar ticket</button><button class="btn" type="button" (click)="openExtra(null)">Propina o descuento</button>@if (e.items.length) { <button class="btn ghost" type="button" (click)="simplify()">Dejarlo en un solo importe</button> }<a class="btn ghost" [routerLink]="['/g', group(), 'historial']" [queryParams]="{ gasto: e.id }">Ver historial</a></div></main>
+    <footer uiDock><div><output aria-live="polite">Te tocan <b class="num">{{ mine() }}</b></output><button class="btn" type="button" (click)="totals.open()">Ver a todos</button></div></footer>
     <ui-sheet #totals heading="Lo de cada uno"><ui-totals [expense]="e" [result]="result()" [members]="members()" [me]="me()" [currency]="currency()"/></ui-sheet>
     <ui-sheet #sheet [heading]="line()?.name ?? ''" (closed)="line.set(null)">@if (line(); as i) { <ui-line [item]="i" [expense]="e.id" [members]="people()" [weights]="weights()" [currency]="currency()" (orders)="sheet.close(); send($event)" (cutting)="sheet.close(); data.say($event, 'Separado en unidades')" (removing)="sheet.close(); data.say($event, 'Línea borrada')"/> }</ui-sheet>
     <ui-sheet #more heading="Propina, impuesto o descuento" (closed)="extraOpen.set(false)">@if (extraOpen()) { <ui-extra [extra]="extra()" [base]="base()" [weights]="weights()" [currency]="currency()" (saved)="more.close(); data.tap({ type: 'extra.set', expense: e.id, extra: $event })" (removed)="more.close(); data.say({ type: 'extra.remove', expense: e.id, extra: $event }, 'Quitado')"/> }</ui-sheet>

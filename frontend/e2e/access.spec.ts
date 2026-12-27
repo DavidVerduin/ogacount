@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { bigText, errorsOf, fits, shot } from './helpers';
+import { a11y, bigText, errorsOf, fits, shot } from './helpers';
 import { asAdmin, call, CLAVE, enter, isMember, newGroup, stranger, uid } from './scene';
 
 test('quien recibe el enlace entra en tres pasos y el dispositivo lo recuerda', async ({ page, browser }, info) => {
@@ -30,7 +30,7 @@ test('cuenta y administración', async ({ page, browser }, info) => {
   const g = await newGroup(page), p = await stranger(browser), user = uid('u').slice(0, 12); await enter(p, g, 'Luis'); await call(p.request, 'post', '/accounts', { username: user, displayName: 'Luis Prueba', password: CLAVE });
   await p.goto('/admin'); await expect(p).toHaveURL('/'); await p.getByRole('link', { name: 'Ajustes' }).click(); await p.getByRole('link', { name: 'Mi cuenta' }).click(); await expect(p.getByText(`Usuario: ${user}`)).toBeVisible(); await expect(p.getByRole('link', { name: 'Administración' })).toHaveCount(0); await shot(p, info, 'T04-cuenta');
   await p.getByLabel('Contraseña actual').fill('mala'); await p.getByLabel(/nueva/).fill('otra-clave-1'); await p.getByRole('button', { name: 'Cambiar contraseña' }).click(); await expect(p.getByRole('alert')).toContainText('no es correcta'); await p.getByLabel('Contraseña actual').fill(CLAVE); await p.getByRole('button', { name: 'Cambiar contraseña' }).click(); await expect(p.getByText('Contraseña cambiada')).toBeVisible();
-  await asAdmin(page); await page.goto('/admin'); const row = page.getByRole('listitem').filter({ hasText: user }); await shot(page, info, 'T04-administracion'); await row.getByRole('button', { name: 'Desactivar' }).click(); await expect(row.getByText('desactivada')).toBeVisible(); await p.goto('/cuenta'); await expect(p).toHaveURL(/\/entrar/);
+  await asAdmin(page); await page.goto('/admin'); const row = page.getByRole('listitem').filter({ hasText: user }); await expect(row).toBeVisible(); await shot(page, info, 'T04-administracion'); await row.getByRole('button', { name: 'Desactivar' }).click(); await expect(row.getByText('desactivada')).toBeVisible(); await p.goto('/cuenta'); await expect(p).toHaveURL(/\/entrar/);
   await row.getByRole('button', { name: 'Activar' }).click(); await row.getByRole('button', { name: 'Nueva contraseña' }).click(); await row.getByLabel(/nueva para Luis/).fill('puesta-por-admin'); await row.getByRole('button', { name: 'Guardar' }).click(); await expect(page.getByText('Sus sesiones se han cerrado')).toBeVisible(); await call(p.request, 'post', '/session', { username: user, password: 'puesta-por-admin' });
   await p.goto('/cuenta'); await p.getByRole('button', { name: 'Cerrar sesión' }).click(); await expect(p.getByRole('heading', { name: 'Ogacount' })).toBeVisible();
 });
@@ -43,4 +43,8 @@ test('todo con teclado y con el texto al doble', async ({ page, browser }, info)
   const g = await newGroup(page, 'Un nombre de grupo bastante largo para ver si cabe bien'), p = await stranger(browser); await p.goto(g.url); await p.getByRole('heading').waitFor(); await bigText(p); await fits(p, 'puerta al 200 %'); await p.keyboard.press('Tab'); await p.keyboard.type(g.password); await p.keyboard.press('Enter');
   await p.getByRole('heading', { name: /Quién eres/ }).waitFor(); await fits(p, 'quién eres al 200 %'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await expect(p.getByRole('button', { name: 'Luis' })).toBeFocused(); await p.keyboard.press('Enter'); await isMember(p, g, 'Luis'); await fits(p, 'grupo al 200 %');
   await asAdmin(page); for (const u of ['/', '/cuenta', '/admin', '/entrar']) { await page.goto(u); await page.getByRole('heading').first().waitFor(); await bigText(page); await fits(page, `${u} al 200 %`); }
+});
+test('mientras llegan los datos, cada pantalla ya tiene su zona principal y su título', async ({ page }) => {
+  const g = await newGroup(page), loading = async (url: string, title: string) => { await page.goto(url); await expect(page.getByRole('heading', { name: title })).toBeVisible(); await a11y(page, `${title} cargando`); };
+  await page.route(/\/api\/v1\/(admin|groups\/[^/]+\/history)/, () => {}); /* no contesta nunca */ await loading(`${g.url}/historial`, 'Historial'); await asAdmin(page); await loading('/admin', 'Administración');
 });

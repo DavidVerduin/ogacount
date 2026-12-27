@@ -1,10 +1,13 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { applyToExpense } from '@core/application/apply';
 import type { ExpenseCommand, Result } from '@core/application/contract';
-import type { ExpenseRecord } from '@core/application/ports';
+import type { Change, ExpenseRecord } from '@core/application/ports';
+import type { Cast } from '@core/application/story';
 import type { Group } from '@core/domain/group';
+import type { Clash } from '@core/domain/patch';
 import { ApiError, get, newId, post, type LiveOrder, type Order } from './api';
 import { Toast } from './toast';
+import { dayName } from './when';
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Datos del grupo abierto. Se piden una vez y después solo lo que haya cambiado. */
@@ -12,6 +15,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class Data {
   private readonly toast = inject(Toast);
   readonly group = signal<Group | null>(null);
+  /** Al deshacer algo que otra persona cambió después, lo que hay que decidir. */ readonly clash = signal<{ change: Change; clashes: readonly Clash[] } | null>(null);
   private readonly all = signal<ReadonlyMap<string, ExpenseRecord>>(new Map());
   /** Órdenes en camino que ya se enseñan aplicadas. */
   private readonly sending = signal<readonly ExpenseCommand[]>([]); private queue: Promise<unknown> = Promise.resolve();
@@ -68,7 +72,16 @@ export class Data {
   /** Envía una orden, avisa y ofrece deshacerla. */
   async say(order: Order, text: string): Promise<Result | undefined> {
     const live = order as LiveOrder, r = await this.toast.try(() => (typeof live.expense === 'string' ? this.now(live) : this.order(order))), change = r?.change;
-    if (change) this.toast.show(text, false, { name: 'Deshacer', run: () => void this.toast.try(() => this.order({ type: 'change.undo', change: change.id }), 'Deshecho') });
+    if (change) this.toast.show(text, false, { name: 'Deshacer', run: () => void this.undo(change) });
     return r;
   }
+  /** Deshace un cambio. Si alguien tocó lo mismo después, no lo pisa: lo enseña para elegir. `force`: ya se ha elegido. */
+  async undo(change: Change, force = false) {
+    await this.toast.try(async () => {
+      try { await this.order({ type: 'change.undo', change: change.id, ...(force ? { force } : {}) }); this.toast.show('Deshecho'); }
+      catch (e) { if (!(e instanceof ApiError) || !e.clashes.length) throw e; this.clash.set({ change, clashes: e.clashes }); }
+    });
+  }
+  /** Los nombres con los que contar un cambio de ese gasto. */
+  cast(expense: string | null): Cast { const g = this.group()!; return { members: g.members, currency: g.currency, expense: (expense && this.expense(expense)) || null, day: (d) => dayName(d).toLowerCase() }; }
 }
