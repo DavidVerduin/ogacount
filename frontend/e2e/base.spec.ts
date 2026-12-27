@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, Page, test } from '@playwright/test';
 import { THEMES } from '../src/app/core/themes';
 import { a11y, bigText, errorsOf, fits, shot } from './helpers';
+import { asAdmin } from './scene';
 
 test('quien llega sin enlace ni cuenta sabe qué hacer', async ({ page }, info) => {
   const errors = errorsOf(page); await page.goto('/');
@@ -33,4 +34,15 @@ test('sin conexión avisa, sigue donde estaba y después funciona', async ({ pag
 test('recargar a media carga no deja fallos', async ({ page }) => {
   const errors = errorsOf(page); await page.route(/chunk-.*\.js$/, async (r) => { await new Promise((k) => setTimeout(k, 300)); await r.continue().catch(() => {}); });
   await page.goto('/', { waitUntil: 'commit' }); await page.waitForTimeout(350); await page.reload({ waitUntil: 'commit' }); await expect(page.getByRole('heading', { name: 'Ogacount' })).toBeVisible(); await page.waitForLoadState('networkidle'); expect(errors).toEqual([]);
+});
+test('lo escrito nada más aparecer un campo no se borra', async ({ page }) => {
+  await asAdmin(page); await page.addInitScript(() => {
+    // Escribe antes de que el navegador haga ninguna otra cosa: ni temporizadores ni pintado.
+    let done = false;
+    new MutationObserver(async () => {
+      const i = document.querySelector<HTMLInputElement>('input[name=g]'); if (done || !i) return; done = true;
+      for (let n = 0; n < 50; n++) await null; i.value = 'Casa'; i.dispatchEvent(new Event('input', { bubbles: true }));
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/'); await page.getByRole('link', { name: 'Crear un grupo' }).click(); await page.getByLabel('Tu nombre').fill('Ana'); await expect(page.getByLabel('Nombre del grupo')).toHaveValue('Casa'); await page.getByRole('button', { name: 'Crear grupo' }).click(); await expect(page.getByRole('heading', { name: 'Casa' })).toBeVisible();
 });

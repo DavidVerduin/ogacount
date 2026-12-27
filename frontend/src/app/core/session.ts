@@ -7,11 +7,13 @@ import { del, get, patch, post } from './api';
 @Injectable({ providedIn: 'root' })
 export class Session {
   readonly user = signal<Account | null>(null);
+  /** Ya se sabe si hay cuenta o no. */
+  readonly known = signal(false);
   readonly canRegister = signal(false);
   private loaded?: Promise<void>;
 
   load() { return (this.loaded ??= this.refresh().catch((e) => { this.loaded = undefined; throw e; })); }
-  async refresh() { const s = await get<{ user: Account | null; canRegister: boolean }>('/session'); this.user.set(s.user); this.canRegister.set(s.canRegister); }
+  async refresh() { const s = await get<{ user: Account | null; canRegister: boolean }>('/session'); this.user.set(s.user); this.canRegister.set(s.canRegister); this.known.set(true); }
   async login(username: string, password: string) { this.user.set(await post<Account>('/session', { username, password })); }
   async register(b: { username: string; displayName: string; password: string }) { this.user.set(await post<Account>('/accounts', b)); }
   async update(b: object) { this.user.set(await patch<Account>('/me', b)); }

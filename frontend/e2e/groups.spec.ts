@@ -41,6 +41,11 @@ test('el tema se guarda en el dispositivo o en la cuenta, y la ayuda no vuelve a
   await call(p.request, 'post', '/accounts', { username: user, displayName: 'Luis', password: CLAVE }); await p.reload(); await expect.poll(async () => (await call(p.request, 'get', '/session')).user.prefs.theme).toBe('bosque'); await p.getByText('Ciruela').click(); await expect.poll(async () => (await call(p.request, 'get', '/session')).user.prefs.theme).toBe('ciruela');
   const other = await stranger(browser); await call(other.request, 'post', '/session', { username: user, password: CLAVE }); await other.goto('/'); await theme(other).toHaveAttribute('data-theme', 'ciruela'); await p.goto(g.url); await expect(p.getByRole('link', { name: 'Ajustes del grupo' })).toBeVisible(); await expect(p.getByText('Cómo funciona')).toHaveCount(0);
 });
+test('elegir un color y salir enseguida, o sin conexión, no lo pierde', async ({ page, browser }) => {
+  const g = await newGroup(page), p = await stranger(browser), html = p.locator('html'), user = uid('u').slice(0, 12); await enter(p, g, 'Luis'); await call(p.request, 'post', '/accounts', { username: user, displayName: 'Luis', password: CLAVE }); await call(p.request, 'patch', '/me', { prefs: { theme: 'menta' } });
+  await p.route('**/api/v1/me', (r) => r.abort()); await p.goto('/ajustes'); await p.getByText('Coral').click(); await p.goto(g.url); await expect(p.getByRole('link', { name: 'Ajustes del grupo' })).toBeVisible(); await expect(html).toHaveAttribute('data-theme', 'coral');
+  await p.unroute('**/api/v1/me'); await p.reload(); await expect.poll(async () => (await call(p.request, 'get', '/session')).user.prefs.theme, 'llega a la cuenta en cuanto se puede').toBe('coral');
+});
 test('ajustes del grupo: contraste en todos los temas, teclado y texto al doble', async ({ page }, info) => {
   const g = await newGroup(page, 'Un nombre de grupo bastante largo'); for (const t of THEMES) { await page.goto('/ajustes'); await page.getByText(t.name, { exact: true }).click(); await page.goto(`${g.url}/ajustes`); await page.getByText('Contraseña', { exact: true }).waitFor(); await expect(page.locator('html')).toHaveAttribute('data-theme', t.id); await a11y(page, t.id); }
   await page.goto('/ajustes'); await page.getByText('Automático', { exact: true }).click();
