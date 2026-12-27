@@ -5,11 +5,11 @@ interface Item { id: number; text: string; bad: boolean; action?: { name: string
 export class Toast {
   readonly items = signal<Item[]>([]);
   private n = 0;
-  /** Con acción («Deshacer») sustituye al aviso anterior y dura más. */
+  /** Con acción («Deshacer») sustituye al aviso anterior y dura más. Los largos, lo que se tarda en leerlos. */
   show(text: string, bad = false, action?: Item['action']) {
     const id = ++this.n;
     this.items.update((l) => [...(action ? [] : l.slice(-2)), { id, text, bad, action }]);
-    setTimeout(() => this.close(id), action ? 7000 : bad ? 6000 : 3000);
+    setTimeout(() => this.close(id), Math.max(action ? 7000 : bad ? 6000 : 3000, text.length * 100));
   }
   close(id: number) { this.items.update((l) => l.filter((x) => x.id !== id)); }
   /** Ejecuta una acción y muestra el error si falla. Devuelve undefined en ese caso. */

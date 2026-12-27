@@ -3,6 +3,7 @@ import { MAX_EXTRAS, MAX_ITEMS, MAX_NAME, MAX_NOTE } from '../domain/expense.ts'
 import { CURRENCIES, MAX_MEMBER_NAME, MAX_MEMBERS, type Group } from '../domain/group.ts';
 import { MAX_AMOUNT } from '../domain/money.ts';
 import { MAX_WEIGHT, type Share } from '../domain/split.ts';
+import type { LiveEvent } from './live.ts';
 import type { Change, ExpenseRecord } from './ports.ts';
 import { anything, flag, integer, list, nullable, object, oneOf, optional, tagged, text, type Infer, type Shape } from './shape.ts';
 
@@ -67,6 +68,8 @@ export const change: Shape<Change> = object({
 export const snapshot = object({ group, expenses: list(expense, 100_000) });
 /** `change` a `null`: ya estaba así y no se ha guardado nada. */
 export const result = object({ change: nullable(change), group, expense: nullable(expense) });
+/** Avisos en vivo. `watching`: quiénes tienen abierto el mismo gasto. */
+export const liveEvent: Shape<LiveEvent> = tagged({}, { changed: { seq }, watching: { members: list(id, MAX_MEMBERS) }, ping: {} });
 export const history = object({ changes: list(change, 100), more: flag });
 const cents = integer(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 export const balanceSheet = object({ balances: list(object({ member: id, amount: cents }), 1000), transfers: list(object({ from: id, to: id, amount: cents }), 1000) });

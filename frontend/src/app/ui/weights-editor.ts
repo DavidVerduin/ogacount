@@ -22,7 +22,8 @@ const guess = (l: readonly Member[]): Mode => (l.every((m) => m.weight === l[0]!
 export class WeightsEditor {
   readonly members = input.required<readonly Member[]>(); readonly currency = input('EUR'); readonly save = output<{ id: string; weight: number }[]>();
   readonly modes: [Mode, string][] = [['igual', 'A partes iguales'], ['porcentaje', 'Por porcentaje'], ['partes', 'Por partes']];
-  readonly people = computed(() => this.members().filter((m) => m.active));
+  /** Solo cambia si cambian ellos: un gasto que apunte otro no debe borrar lo que se está escribiendo. */
+  readonly people = computed(() => this.members().filter((m) => m.active), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   readonly mode = linkedSignal<Mode>(() => guess(this.people()));
   readonly values = linkedSignal<Record<string, string>>(() => this.fill(this.mode(), this.people()));
   /** Lo escrito, como peso. `null`: no se entiende. */

@@ -3,9 +3,11 @@ import type { Router } from 'express';
 import type { AccessControl, Viewer } from '../../../../core/application/access.ts';
 import * as c from '../../../../core/application/contract.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
+import type { Live } from '../../../../core/application/live.ts';
 import type { Actor } from '../../../../core/application/ports.ts';
 import { digits, object, oneOf, optional, text, type Shape } from '../../../../core/application/shape.ts';
 import { keepToken, originOf, tokenOf } from './session.ts';
+import { openChannel, type Channel } from './stream.ts';
 
 const MAX = Number.MAX_SAFE_INTEGER;
 interface Input {
@@ -15,18 +17,22 @@ interface Input {
   actor: Actor;
   /** Cambia la llave de la sesión del navegador. */
   keep(token: string | null): void;
+  /** Deja la conexión abierta para enviar avisos. Solo en las rutas con `stream`. */
+  listen(): Channel;
 }
 export interface Route {
   method: 'get' | 'post' | 'put' | 'patch' | 'delete'; path: string; summary: string;
   query?: Shape<any>; body?: Shape<any>; response: Shape<any>; status?: number;
   /** Por defecto, en las rutas de un grupo hay que haber entrado en él. */
   open?: boolean;
+  /** No contesta una vez, sino que va enviando avisos con la forma de `response`. */
+  stream?: boolean;
   run(x: Input): unknown;
 }
-export interface RouteDeps { groups: Groups; access: AccessControl; version: string; healthy: () => void; describe: () => unknown; }
+export interface RouteDeps { groups: Groups; live: Live; access: AccessControl; version: string; healthy: () => void; describe: () => unknown; }
 const id = text({ max: 64 });
 
-export function routes({ groups, access, version, healthy, describe }: RouteDeps): Route[] {
+export function routes({ groups, live, access, version, healthy, describe }: RouteDeps): Route[] {
   const G = '/groups/{group}', group = (x: Input) => x.params['group']!;
   return [
     { method: 'get', path: '/health', summary: 'Estado del servicio', response: object({ status: oneOf('ok'), version: text({ max: 20 }) }), run: () => { healthy(); return { status: 'ok', version }; } },
@@ -48,6 +54,11 @@ export function routes({ groups, access, version, healthy, describe }: RouteDeps
     { method: 'post', path: `${G}/invitation`, summary: 'Contraseña nueva. Solo quien creó el grupo', body: c.newLock, response: c.invitation, run: (x) => access.renewPassword(x.viewer, group(x), x.body) },
 
     { method: 'get', path: G, summary: 'El grupo y los gastos que han cambiado después de `since`', query: object({ since: optional(digits(0, MAX)) }), response: c.snapshot, run: (x) => groups.read(group(x), x.query.since) },
+    {
+      method: 'get', path: `${G}/live`, summary: 'Avisos en vivo (SSE). Con `expense`, también quién más tiene abierto ese gasto', query: object({ expense: optional(id) }), response: c.liveEvent, stream: true,
+      // Primero se apunta y después dice por dónde va el grupo: así no se escapa lo que ocurra entre medias.
+      run: async (x) => { const out = x.listen(); out.closed(live.watch(group(x), { member: x.actor.member, expense: x.query.expense ?? null, send: out.send })); out.send({ type: 'changed', seq: (await groups.read(group(x), MAX)).group.seq }); },
+    },
     { method: 'post', path: `${G}/commands`, summary: 'Aplicar una orden. Repetirla con el mismo `id` no la aplica dos veces', body: c.command, response: c.result, run: (x) => groups.execute(group(x), x.actor, x.body) },
     { method: 'get', path: `${G}/history`, summary: 'Historial, del más reciente al más antiguo', query: object({ before: optional(digits(1, MAX)), expense: optional(id), limit: optional(digits(1, 100)) }), response: c.history, run: (x) => groups.history(group(x), x.query) },
     { method: 'get', path: `${G}/balances`, summary: 'Saldos y pagos para quedar en paz', response: c.balanceSheet, run: (x) => groups.balances(group(x)) },
@@ -60,13 +71,14 @@ export function routes({ groups, access, version, healthy, describe }: RouteDeps
 }
 
 const NOBODY: Actor = { id: '', name: '', member: null };
-export function mount(router: Router, list: readonly Route[], access: AccessControl, sessionMs: number): void {
+export function mount(router: Router, list: readonly Route[], access: AccessControl, sessionMs: number, pingMs?: number): void {
   for (const r of list) router[r.method](r.path.replace(/\{(\w+)\}/g, ':$1'), async (req, res) => {
     const params = req.params as Record<string, string>, token = tokenOf(req), viewer = await access.viewer(token), keep = (t: string | null) => keepToken(req, res, t, sessionMs);
     if (viewer?.renewed) keep(token);
     // Primero, quién es. Así, quien no puede entrar no aprende nada de los mensajes de error.
     const actor = params['group'] !== undefined && !r.open ? await access.actor(viewer, params['group']) : NOBODY;
     const query = r.query?.parse({ ...req.query }, '') ?? {}, body = r.body?.parse(req.body, '');
-    res.status(r.status ?? 200).json(await r.run({ params, query, body, viewer, origin: originOf(req.ip), actor, keep }));
+    const listen = () => openChannel(res, () => access.allowed(token, params['group']!), pingMs), out = await r.run({ params, query, body, viewer, origin: originOf(req.ip), actor, keep, listen });
+    if (!r.stream) res.status(r.status ?? 200).json(out);
   });
 }

@@ -55,6 +55,11 @@ test('muchos intentos se bloquean sin dejar fuera a quien ya estaba ni a quien a
   assert.ok(await s.app.lobby(await s.as(luis), G)); assert.ok(await s.app.enter('otro', null, G, good)); for (let i = 0; i < 90; i++) await assert.rejects(bad(`red-${i}`), ForbiddenError); await assert.rejects(bad('red-x'), TooManyError, 'también hay un tope por grupo'); s.wait(16 * 60_000); assert.ok(await s.app.enter('malo', null, G, good));
   const login = (u: string, p = 'mala') => s.app.login('malo', null, { username: u, password: p }); for (let i = 0; i < 10; i++) await assert.rejects(login(`u${i}`), AccessError); await assert.rejects(login('ana', 'clave-larga'), TooManyError, 'probar muchos usuarios también cuenta'); assert.ok(await s.app.login(HERE, null, { username: 'ana', password: 'clave-larga' }));
 });
+test('quien solo escucha deja de poder al echarle, al salir o si se desactiva su cuenta, y escuchar no alarga la sesión', async () => {
+  const s = await scene(), luis = await s.guest('luis'), eva = await s.reg('eva'); assert.deepEqual(await Promise.all([s.ana, luis, eva, 'inventada', null].map((x) => s.app.allowed(x, G))), [true, true, false, false, false]); assert.equal(await s.app.allowed(s.ana, H), false);
+  await s.app.renewPassword(await s.as(s.ana), G, { closeSessions: true }); assert.equal(await s.app.allowed(luis, G), false); assert.equal(await s.app.allowed(s.ana, G), true);
+  s.wait(100 * DAY); assert.equal(await s.app.allowed(s.ana, G), true); assert.ok((await s.as(s.ana))!.renewed, 'la alarga la siguiente petición'); await s.app.logout(await s.as(s.ana)); assert.equal(await s.app.allowed(s.ana, G), false);
+});
 test('la sesión se alarga con el uso y caduca sin él', async () => {
   const s = await scene(); assert.ok(!(await s.as(s.ana))!.renewed); s.wait(100 * DAY); assert.ok((await s.as(s.ana))!.renewed); s.wait(170 * DAY); assert.ok(await s.as(s.ana)); s.wait(181 * DAY); assert.equal(await s.as(s.ana), null); assert.equal(await s.as('inventada'), null); assert.equal(await s.as(null), null);
 });

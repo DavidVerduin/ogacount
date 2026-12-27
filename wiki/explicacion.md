@@ -30,6 +30,7 @@ En «Añadir gasto», pon el importe y el nombre y pulsa «Repartir por líneas�
 - **«Entre todos»** reparte solo las líneas que no tienen a nadie, con el reparto habitual del grupo.
 - **La flecha de cada línea** abre lo demás: importe fijo, más partes para alguien, apuntar a otra persona o separar «3 cañas» en tres.
 - **Propina, impuesto o descuento:** un importe o un porcentaje. Se reparte según lo que toma cada uno, o entre todos.
+- **En vivo:** lo que tocan los demás aparece solo, y se ve quién más está mirando el ticket. Si cambia el precio de algo en lo que pones un importe fijo, te avisa.
 - **Siempre a la vista:** lo que te toca y lo que falta por asignar. «Ver a todos» lo desglosa persona a persona.
 - **Lo que nadie coge** corre a cargo de quien pagó hasta que alguien se apunte. La lista de gastos avisa de ello.
 

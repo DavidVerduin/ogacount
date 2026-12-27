@@ -21,7 +21,9 @@ async function scene(t: TestContext) {
       if (body !== undefined && r.status < 400) assert.ok(ajv.compile(op.requestBody.content['application/json'].schema)(body), 'lo que acepta el servidor también lo acepta la descripción');
       return r;
     };
-    return { jar: c.jar, get: (p: string) => call('get', p), post: (p: string, b: unknown) => call('post', p, b), put: (p: string, b: unknown) => call('put', p, b), patch: (p: string, b: unknown) => call('patch', p, b), del: (p: string) => call('delete', p) };
+    /** Avisos en vivo: el primero, comparado con la descripción. */
+    const live = async (g: string) => { const l = await c.listen(`/api/v1/groups/${g}/live?expense=cena`), op = doc.paths['/groups/{group}/live']!['get'], ok = ajv.compile(op.responses[200].content['text/event-stream'].schema); for (let i = 0; i < 2; i++) { const e = await l.next(); assert.ok(ok(e), JSON.stringify(e)); } l.close(); used.add('get /groups/{group}/live'); };
+    return { jar: c.jar, live, get: (p: string) => call('get', p), post: (p: string, b: unknown) => call('post', p, b), put: (p: string, b: unknown) => call('put', p, b), patch: (p: string, b: unknown) => call('patch', p, b), del: (p: string) => call('delete', p) };
   };
   const ana = browser(); assert.equal((await ana.post('/session', { username: 'admin', password: CLAVE })).status, 200); assert.equal((await ana.post('/groups', NEW)).status, 201);
   const password = async (g = G) => (await ana.get(`/groups/${g}/invitation`)).body.password as string;
@@ -38,7 +40,7 @@ test('la API y su descripción coinciden: mismas rutas y mismas respuestas', asy
   const mine = (await luis.get('/groups')).body.groups; assert.equal(mine[0].balance, -2200); assert.equal((await luis.get(`/groups/${G}/me`)).body.me, 'luis'); assert.equal((await luis.get('/session')).body.user, null);
   assert.equal((await luis.post('/accounts', { username: 'Luis', displayName: 'Luis', password: CLAVE })).body.username, 'luis'); assert.equal((await luis.patch('/me', { password: 'otra-clave-1', currentPassword: CLAVE })).status, 200); assert.equal((await luis.patch('/me', { displayName: 'L' })).body.displayName, 'L'); assert.equal((await luis.get('/admin')).status, 403);
   const users = (await ana.get('/admin')).body.users; assert.equal((await ana.put('/admin/registration', { registrationOpen: true })).body.registrationOpen, true); assert.equal((await ana.patch(`/admin/users/${users[1].id}`, { disabled: false })).status, 200); assert.equal((await ana.post(`/groups/${G}/invitation`, { closeSessions: false })).status, 200);
-  assert.equal((await luis.del(`/groups/${G}/me`)).status, 200); assert.equal((await luis.del('/session')).status, 200); assert.equal(luis.jar.size, 0); await ana.get('/health'); await ana.get('/openapi.json');
+  await luis.live(G); assert.equal((await luis.del(`/groups/${G}/me`)).status, 200); assert.equal((await luis.del('/session')).status, 200); assert.equal(luis.jar.size, 0); await ana.get('/health'); await ana.get('/openapi.json');
   const stack = (s.app as any).router.stack.find((l: any) => l.name === 'router').handle.stack, real = stack.flatMap((l: any) => Object.keys(l.route.methods).map((m) => `${m} ${l.route.path.replace(/:(\w+)/g, '{$1}')}`)).sort();
   assert.deepEqual(Object.entries(s.doc.paths).flatMap(([p, o]) => Object.keys(o).map((m) => `${m} ${p}`)).sort(), real); assert.deepEqual([...s.used].sort(), real, 'cada ruta se ha probado al menos una vez');
 });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { accessService } from '../../core/application/access.ts';
 import { groupService } from '../../core/application/groups.ts';
+import { liveService, type LiveEvent } from '../../core/application/live.ts';
 import { createApp } from '../src/adapters/http/app.ts';
 import { openDb } from '../src/adapters/sqlite/db.ts';
 import { sqliteStore } from '../src/adapters/sqlite/store.ts';
@@ -14,13 +15,13 @@ import { nodeVault } from '../src/adapters/system/vault.ts';
 import { loadConfig } from '../src/config.ts';
 
 /** Servidor real en un puerto libre con base temporal. Cada cliente guarda sus cookies. */
-export async function start(t: TestContext, env: Record<string, string> = {}) {
+export async function start(t: TestContext, env: Record<string, string> = {}, pingMs?: number) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogc-'));
   const config = loadConfig({ DATA_DIR: dir, STATIC_DIR: '/nonexistent', ...env });
   const db = openDb(path.join(dir, 'ogacount.db')), errors: unknown[][] = [];
   const store = sqliteStore(db), clock = systemClock, access = accessService({ store, clock, ids: randomIds, vault: nodeVault });
-  const groups = groupService({ store, clock, publisher: { changed: () => {} } });
-  const app = createApp({ config, groups, access, healthy: () => void db.get('SELECT 1'), log: { error: (...a: unknown[]) => void errors.push(a) } }), server = http.createServer(app);
+  const live = liveService(), groups = groupService({ store, clock, publisher: live });
+  const app = createApp({ config, groups, live, access, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), log: { error: (...a: unknown[]) => void errors.push(a) } }), server = http.createServer(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   t.after(() => { server.closeAllConnections(); server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -37,7 +38,13 @@ export async function start(t: TestContext, env: Record<string, string> = {}) {
       let json: any = null; try { json = JSON.parse(raw); } catch { /* no es JSON */ }
       return { status: r.status, body: json, raw, headers: r.headers, cookies };
     };
-    return { jar, req, get: (u: string, h?: Record<string, string>) => req('GET', u, undefined, h), post: (u: string, b: unknown = {}, h?: Record<string, string>) => req('POST', u, b, h), patch: (u: string, b: unknown, h?: Record<string, string>) => req('PATCH', u, b, h), del: (u: string) => req('DELETE', u) };
+    /** Avisos en vivo. `next` espera al siguiente; `null` si el servidor ha cerrado. */
+    const listen = async (url: string) => {
+      const stop = new AbortController(), r = await fetch(base + url, { headers: { cookie: [...jar].map((x) => x.join('=')).join('; ') }, signal: stop.signal }), reader = r.body!.pipeThrough(new TextDecoderStream()).getReader(); let rest = '';
+      const next = async (): Promise<LiveEvent | null> => { for (;;) { const end = rest.indexOf('\n\n'); if (end >= 0) { const e = JSON.parse(rest.slice(6, end)); rest = rest.slice(end + 2); return e; } const { value, done } = await reader.read(); if (done) return null; rest += value; } };
+      t.after(() => stop.abort()); return { status: r.status, type: r.headers.get('content-type'), next, close: () => stop.abort() };
+    };
+    return { jar, req, listen, get: (u: string, h?: Record<string, string>) => req('GET', u, undefined, h), post: (u: string, b: unknown = {}, h?: Record<string, string>) => req('POST', u, b, h), patch: (u: string, b: unknown, h?: Record<string, string>) => req('PATCH', u, b, h), del: (u: string) => req('DELETE', u) };
   };
-  return { app, access, base, db, dir, config, client, errors };
+  return { app, access, live, base, db, dir, config, client, errors };
 }
