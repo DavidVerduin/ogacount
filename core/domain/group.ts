@@ -14,7 +14,7 @@ export const MAX_MEMBERS = 50, MAX_MEMBER_NAME = 40;
 export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'MXN', 'ARS', 'COP', 'PEN', 'BRL', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'RON', 'MAD', 'TRY', 'CAD', 'AUD', 'THB'] as const;
 
 /** «Álex» y «alex» son la misma persona para quien lee la lista. */
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 export function checkGroup(g: Group): void {
   rule(g.name.trim(), 'Ponle un nombre al grupo');

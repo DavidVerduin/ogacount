@@ -8,8 +8,8 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T03 | Casos de uso, SQLite y API | Fusionada |
 | T04 | Cuentas, enlace con contraseña y elegir quién eres | Fusionada |
 | T05 | Grupos, temas y ajustes, con coeficientes | Fusionada |
-| T06 | Gasto rápido | Siguiente |
-| T07 | Ticket por líneas | Pendiente |
+| T06 | Gasto rápido | Fusionada |
+| T07 | Ticket por líneas | Siguiente |
 | T08 | Ticket en vivo | Pendiente |
 | T09 | Saldos y liquidar | Pendiente |
 | T10 | Historial y deshacer | Pendiente |

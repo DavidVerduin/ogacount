@@ -10,6 +10,16 @@ Aplicación propia para compartir gastos, al estilo de Tricount, con el reparto 
 1. «Crear un grupo» en el inicio: nombre, moneda y quiénes sois.
 2. «Copiar invitación» o «Compartir»: el mensaje lleva el enlace y la contraseña.
 
+## Apuntar un gasto
+Importe, nombre y «Guardar». Ya viene puesto que pagas tú, hoy y entre todos; cualquiera de las tres cosas se cambia con un toque.
+
+- **Importe:** el teclado suma, resta, multiplica y divide.
+- **Entre quién:** marca a quienes participan. Si escribes un importe, el de esa persona queda fijo y el resto se divide entre los demás.
+- **Han pagado varios:** escribe lo que puso cada uno. Si no suma el total, avisa antes de guardar.
+- **Si cierras a medias,** al volver sigues donde lo dejaste.
+
+En la lista, cada gasto enseña tu parte. El buscador mira nombres, notas, personas e importes. Toca un gasto para cambiarlo, duplicarlo o borrarlo.
+
 ## Reparto habitual
 En los ajustes del grupo (el engranaje): a partes iguales, por porcentaje o por partes. Enseña cómo quedaría un gasto de 100. Vale para los gastos nuevos; los ya apuntados no cambian.
 
