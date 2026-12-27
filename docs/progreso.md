@@ -16,9 +16,9 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T21 | Medición de uso | Fusionada |
 | T14 | Exportar, archivar y borrar | Fusionada |
 | T23 | Protecciones de la aplicación | Fusionada |
-| T24 | Contenedor aislado | En el PR |
-| T25 | Proteger cómo se construye y se actualiza | Siguiente |
-| T26 | Copias automáticas | Pendiente |
+| T24 | Contenedor aislado | Fusionada |
+| T25 | Proteger cómo se construye y se actualiza | En el PR |
+| T26 | Copias automáticas | Siguiente |
 | T11 | Publicar en internet e instalar | Después de T23–T26, por decisión del propietario |
 | T12 | Importar de Tricount | Espera al propietario |
 | T13 | Foto del ticket | Espera al propietario |

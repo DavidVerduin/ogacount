@@ -43,9 +43,16 @@ El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las ru
 | Meter código en un nombre o una nota | Angular lo trata como texto, y la página solo ejecuta código propio. En la hoja de cálculo, las fórmulas se quedan en texto | T04, T14 |
 | Que otra web actúe en tu nombre | Cookie que no viaja desde otras webs y comprobación del origen | T04 |
 | Saltar del contenedor al servidor o a la red | Red sin salida, sin privilegios, disco de solo lectura, tope de memoria y procesos, y Node en modo restringido. Una red «interna» de Docker no basta: tiene que ser además «aislada», y la prueba de la imagen lo distingue | T24 |
-| Paquete o acción infectados | Una sola dependencia directa en producción, versiones exactas, sin programas de instalación y revisión diaria | T25 |
+| Paquete o acción infectados | Una sola dependencia directa en producción y versiones exactas. Nada se ejecuta al instalar, y una versión nueva solo entra si lleva 7 días publicada. Cada noche se comparan con las vulnerabilidades conocidas y se comprueban las firmas | T25 |
+| Un fallo nuevo en Node o en el sistema de la imagen | La imagen se reconstruye cada lunes con los últimos parches, y el servidor la instala solo | T25 |
 | Borrar o secuestrar los datos | Copia diaria fuera del alcance del contenedor, con la restauración probada | T26 |
 | Órdenes escondidas para el asistente que programa, en una issue o un comentario del repositorio, que es público | Solo se atiende lo que pide el propietario. Los cambios de desconocidos necesitan aprobación para ejecutar el CI | T25 |
+
+## Cómo se actualiza sin abrir la puerta
+- **Paquetes:** se cambian con `scripts/dev.sh <carpeta> npm install …`. El CI rechaza lo publicado hace menos de 7 días; si es un arreglo de seguridad que no puede esperar, se anota con su motivo en `URGENT`, en `scripts/deps.py`.
+- **Acciones del CI:** van fijadas al commit completo, con la versión al lado. Un test falla si se añade una por su nombre, que se puede cambiar por detrás.
+- **Avisos:** GitHub avisa por correo si falla la revisión de cada noche o si aparece una vulnerabilidad en un paquete. También cuando apaga las tareas programadas, que es lo que hace tras 60 días sin cambios en el repositorio: hay que volver a encenderlas en la pestaña «Actions».
+- **Node 22** deja de recibir parches en abril de 2027: antes hay que pasar a la siguiente versión estable.
 
 ## Límites por defecto
 Se cambian con variables de entorno.
