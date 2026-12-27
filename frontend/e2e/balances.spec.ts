@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { THEMES } from '../src/app/core/themes';
-import { a11y, bigText, errorsOf, fits, shot } from './helpers';
+import { a11y, bigText, errorsOf, fits, retype, shot } from './helpers';
 import { call, enter, newGroup, stranger, uid } from './scene';
 
 type G = Awaited<ReturnType<typeof newGroup>>;
@@ -23,7 +23,7 @@ test('el desglose suma exactamente el saldo, y el saldo es el del servidor', asy
 });
 test('marcar un pago no cambia los demás; a medias deja la diferencia, y con todo pagado está en paz', async ({ page }, info) => {
   const g = await newGroup(page); await spend(g, 'Hotel', 'ana', 9000); await page.goto(`${g.url}/saldos`); await expect(due(page)).toHaveText([/Luis te debe 30,00/, /Marta te debe 30,00/]);
-  await page.getByRole('button', { name: /Marcar como pagado: Luis te debe/ }).click(); await expect(box(page).getByLabel('Quién paga')).toHaveValue('luis'); await expect(box(page).getByLabel('A quién')).toHaveValue('ana'); await expect(box(page).getByText('Con esto queda pagado del todo')).toBeVisible(); await box(page).getByLabel('Importe').fill('12,5'); await expect(box(page).getByText(/Quedarán 17,50.€ por pagar/)).toBeVisible(); await shot(page, info, 'T09-pago'); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /Marcar como pagado: Luis te debe/ }).click(); await expect(box(page).getByLabel('Quién paga')).toHaveValue('luis'); await expect(box(page).getByLabel('A quién')).toHaveValue('ana'); await expect(box(page).getByText('Con esto queda pagado del todo')).toBeVisible(); await retype(box(page).getByLabel('Importe'), '12,5'); await expect(box(page).getByText(/Quedarán 17,50.€ por pagar/)).toBeVisible(); await shot(page, info, 'T09-pago'); await page.keyboard.press('Enter');
   await expect(due(page)).toHaveText([/Luis te debe 17,50/, /Marta te debe 30,00/]); await expect(page.getByText('Pago apuntado')).toBeVisible(); for (const n of ['Marta', 'Luis']) { await page.getByRole('button', { name: new RegExp(`Marcar como pagado: ${n}`) }).click(); await box(page).getByRole('button', { name: 'Apuntar pago' }).click(); await expect(box(page)).toHaveCount(0); if (n === 'Marta') await expect(due(page)).toHaveText([/Luis te debe 17,50/]); }
   await expect(page.getByRole('heading', { name: 'Estáis en paz' })).toBeVisible(); expect((await api(page, g)).transfers).toEqual([]); await page.getByRole('link', { name: 'Volver' }).click(); await expect(page.getByRole('link', { name: /En paz.*Ver saldos/ })).toBeVisible(); await page.goto('/'); await expect(page.getByText('En paz')).toBeVisible();
 });

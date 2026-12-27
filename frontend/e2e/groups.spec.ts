@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { THEMES } from '../src/app/core/themes';
-import { a11y, bigText, errorsOf, fits, shot } from './helpers';
+import { a11y, bigText, errorsOf, fits, retype, shot } from './helpers';
 import { asUser, call, CLAVE, enter, isMember, newGroup, stranger, uid } from './scene';
 
 const portion = async (page: Page, id: string, expense: string) => { const { balances } = await call(page.request, 'get', `/groups/${id}/balances`), { group } = await call(page.request, 'get', `/groups/${id}`); void expense; return Object.fromEntries(balances.map((b: any) => [group.members.find((m: any) => m.id === b.member).name, b.amount])); };
@@ -22,7 +22,7 @@ test('al añadir personas muy seguidas, los nombres no se mezclan', async ({ pag
 test('porcentajes que no suman 100 y partes', async ({ page }) => {
   const g = await newGroup(page); await page.goto(`${g.url}/ajustes`); const f = page.locator('ui-weights'), save = f.getByRole('button', { name: 'Guardar reparto' }); await f.getByLabel('Por porcentaje').check(); await expect(f.getByLabel(/^Ana/)).toHaveValue(/33,3/);
   await f.getByLabel(/^Ana/).fill('50'); await f.getByLabel(/^Luis/).fill('30'); await f.getByLabel(/^Marta/).fill('10,5'); await expect(f.getByText('Suman 90,5 %: faltan 9,5 %')).toBeVisible(); await expect(save).toBeDisabled(); await f.getByLabel(/^Marta/).fill('x'); await expect(f.getByText('entre 0 y 100')).toBeVisible(); await f.getByLabel(/^Marta/).fill('20'); await expect(save).toBeEnabled();
-  await f.getByLabel('Por partes').check(); await f.getByLabel(/^Ana/).fill('2'); await expect(f.getByText(/Ana 50,00/)).toBeVisible(); for (const n of ['Ana', 'Luis', 'Marta']) await f.getByLabel(new RegExp(`^${n}`)).fill('0'); await expect(f.getByText('Alguien tiene que participar')).toBeVisible(); await f.getByLabel(/^Ana/).fill('3'); await f.getByLabel(/^Luis/).fill('1'); await save.click();
+  await f.getByLabel('Por partes').check(); await f.getByLabel(/^Ana/).fill('2'); await expect(f.getByText(/Ana 50,00/)).toBeVisible(); for (const n of ['Ana', 'Luis', 'Marta']) await f.getByLabel(new RegExp(`^${n}`)).fill('0'); await expect(f.getByText('Alguien tiene que participar')).toBeVisible(); await retype(f.getByLabel(/^Ana/), '3'); await retype(f.getByLabel(/^Luis/), '1'); await expect(f.getByText(/Ana 75,00/), 'tocar y escribir sustituye lo que había').toBeVisible(); await save.click();
   await page.getByRole('button', { name: 'Deshacer' }).click(); await expect(page.getByText('Deshecho')).toBeVisible(); await expect(f.getByLabel('A partes iguales')).toBeChecked();
 });
 test('personas: añadir, cambiar el nombre, quitar y volver a añadir', async ({ page }, info) => {

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, TestInfo } from '@playwright/test';
+import { expect, Locator, Page, test, TestInfo } from '@playwright/test';
 
 /** Captura para revisar y para el PR. Comprueba además que nada se sale por los lados y que no hay fallos de accesibilidad. */
 export async function shot(page: Page, info: TestInfo, name: string) {
@@ -27,3 +27,5 @@ export function errorsOf(page: Page) {
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebKit encountered an internal error/.test(m.text())) errors.push(m.text()); });
   return errors;
 }
+/** Toca un campo y escribe, como una persona: `fill` no pasa por el toque. */
+export async function retype(l: Locator, text: string) { await (test.info().project.use.hasTouch ? l.tap() : l.click()); await l.page().keyboard.type(text); }

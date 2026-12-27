@@ -3,6 +3,7 @@ import type { Member } from '@core/domain/group';
 import { money, type Cents } from '@core/domain/money';
 import { plain, readAmount } from '../core/amount';
 import { Icon } from './icon';
+import { Overwrite } from './overwrite';
 
 export interface PayerText { member: string; amount: string; }
 /** Suma de lo que pusieron. */
@@ -10,9 +11,9 @@ export const paidBy = (l: readonly PayerText[]): Cents => l.reduce((a, p) => a +
 
 /** Quién ha pagado: una persona con un toque, o varias con lo que puso cada una. */
 @Component({
-  selector: 'ui-payers', imports: [Icon], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'ui-payers', imports: [Icon, Overwrite], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (!several()) { <ul>@for (m of members(); track m.id) { <li><button class="btn" type="button" [attr.aria-pressed]="payers()[0]?.member === m.id" (click)="pick(m.id)"><span class="grow">{{ m.id === me() ? m.name + ' (tú)' : m.name }}</span>@if (payers()[0]?.member === m.id) { <ui-icon name="check"/> }</button></li> }</ul><button class="btn ghost" type="button" (click)="many()">Han pagado varios</button> }
-    @else { <ul>@for (m of members(); track m.id) { <li class="many"><span class="grow">{{ m.name }}</span>@if (left() > 0 && !text(m.id)) { <button class="btn ghost" type="button" (click)="type(m.id, plain(left()))">el resto<span class="sr"> lo pagó {{ m.name }}</span></button> }<input class="input num" inputmode="decimal" autocomplete="off" placeholder="0,00" maxlength="11" [value]="text(m.id)" (input)="type(m.id, $any($event.target).value)" (focus)="$any($event.target).select()" [attr.aria-label]="'Lo que pagó ' + m.name" [attr.aria-invalid]="bad(m.id)"></li> }</ul>
+    @else { <ul>@for (m of members(); track m.id) { <li class="many"><span class="grow">{{ m.name }}</span>@if (left() > 0 && !text(m.id)) { <button class="btn ghost" type="button" (click)="type(m.id, plain(left()))">el resto<span class="sr"> lo pagó {{ m.name }}</span></button> }<input class="input num" inputmode="decimal" autocomplete="off" placeholder="0,00" maxlength="11" [value]="text(m.id)" (input)="type(m.id, $any($event.target).value)" uiOverwrite [attr.aria-label]="'Lo que pagó ' + m.name" [attr.aria-invalid]="bad(m.id)"></li> }</ul>
       <p role="status" [class.error]="left() !== 0">{{ status() }}</p><button class="btn primary" type="button" (click)="done.emit()">Listo</button><button class="btn ghost" type="button" (click)="single()">Ha pagado una sola persona</button> }`,
   styles: `:host{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem} ul{list-style:none;padding:0;display:grid;gap:.5rem} li .btn:not(.ghost){width:100%;text-align:left;overflow-wrap:anywhere} [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)} .many{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;overflow-wrap:anywhere} .many .grow{flex:1 1 7rem} .many .input{width:7rem;text-align:right} .input[aria-invalid=true]{border-color:var(--out)}`,
 })
