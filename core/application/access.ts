@@ -28,13 +28,13 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     return () => { tries.forgive(near); wide.forgive(target); };
   };
 
-  async function viewerIn(tx: Tx, token: string | null): Promise<Viewer | null> {
+  async function viewerIn(tx: Tx, token: string | null, extend = true): Promise<Viewer | null> {
     const s = token ? await tx.session(vault.digest(token)) : null;
     if (!s || s.expiresAt <= clock.now()) return null;
     const user = s.user ? await tx.user(s.user) : null;
     if (s.user && (!user || user.disabled)) return null;
     // Con uso, la sesión se alarga: una aplicación instalada no debe pedir la contraseña cada poco.
-    const renewed = s.expiresAt - clock.now() < p.sessionMs / 2, session = renewed ? { ...s, expiresAt: clock.now() + p.sessionMs } : s;
+    const renewed = extend && s.expiresAt - clock.now() < p.sessionMs / 2, session = renewed ? { ...s, expiresAt: clock.now() + p.sessionMs } : s;
     if (renewed) await tx.saveSession(session);
     return { session, user, subject: user ? `u:${user.id}` : `s:${s.id}`, renewed };
   }
@@ -71,6 +71,8 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
 
   return {
     viewer: (token: string | null) => store.atomic((tx) => viewerIn(tx, token)),
+    /** Si todavía puede ver el grupo. No alarga la sesión: quien solo escucha no recibe respuestas en las que renovar la cookie. */
+    allowed: (token: string | null, group: string): Promise<boolean> => store.atomic(async (tx) => { const v = await viewerIn(tx, token, false); return v !== null && (await tx.grant(v.subject, group))?.open === true; }),
     /** Quién hace un cambio en un grupo, si ha entrado. El mismo error si no existe: no se aprende nada probando enlaces. */
     actor: (v: Viewer | null, group: string): Promise<Actor> => store.atomic(async (tx) => {
       const g = await openGrant(tx, v, group), name = (await tx.group(group))?.members.find((m) => m.id === g.member)?.name;

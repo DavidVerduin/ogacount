@@ -23,6 +23,12 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Historial campo a campo:** quién, cuándo, antes y después. Se puede deshacer un cambio sin perder lo que otros hicieron más tarde; si tocaron lo mismo, la aplicación enseña los dos valores.
 - **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.
 
+## En vivo
+- El servidor avisa por una conexión abierta (SSE) de que el grupo va por el cambio número tal. El aviso no lleva datos: la aplicación pide solo lo que le falta, por la vía normal.
+- **Tras un corte,** lo primero que recibe es el número actual, y así recupera lo que ocurrió mientras tanto. Si los avisos no llegan, pregunta cada poco.
+- **Con la aplicación en segundo plano** se cierra la conexión, y se abre al volver.
+- **Antes de cada aviso** se comprueba que quien escucha sigue dentro del grupo. Si no, se le corta y vuelve a la puerta.
+
 ## Quién puede entrar
 - Sin la contraseña no se obtiene ningún dato del grupo, ni siquiera si existe: el error es siempre el mismo. Un test lo comprueba en todas las rutas.
 - Diez intentos fallidos cada 15 minutos por origen, y cien por grupo. A quien ya había entrado no le afecta.

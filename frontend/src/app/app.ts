@@ -1,5 +1,6 @@
 import { ApplicationRef, ChangeDetectionStrategy, Component, effect, ElementRef, inject, viewChild } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { Live } from './core/live';
 import { Prefs } from './core/prefs';
 import { Session } from './core/session';
 import { Toast } from './core/toast';
@@ -17,7 +18,7 @@ export class App {
   /** Conecta los campos de la página en cuanto existen. Si no, se ven un instante antes y lo escrito en ese hueco se borraría. */
   connect() { queueMicrotask(() => this.app.tick()); }
   constructor() {
-    inject(Prefs); inject(Session).load().catch(() => {}); // en cualquier página: de la cuenta salen el tema y la ayuda
+    inject(Prefs); inject(Live); inject(Session).load().catch(() => {}); // en cualquier página: de la cuenta salen el tema y la ayuda
     // Popover: se vuelve a abrir con cada aviso para quedar por encima de los diálogos modales.
     effect(() => { const n = this.toast.items().length, el = this.box().nativeElement; if (el.matches(':popover-open')) el.hidePopover(); if (n) el.showPopover(); });
   }

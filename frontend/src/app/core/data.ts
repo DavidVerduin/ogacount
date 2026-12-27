@@ -25,33 +25,37 @@ export class Data {
   readonly expenses = computed(() => [...this.shown().values()].filter((e) => !e.deleted));
   readonly members = computed(() => new Map(this.group()?.members.map((m) => [m.id, m])));
 
+  /** El último grupo que se ha pedido abrir. */ private wanted = '';
   async open(id: string) {
-    const now = this.group(), same = now?.id === id, s = await get<{ group: Group; expenses: ExpenseRecord[] }>(`/groups/${id}${same ? `?since=${now!.seq}` : ''}`);
-    if (!same) this.all.set(new Map());
-    this.take(s.group, s.expenses);
+    this.wanted = id; const now = this.group(), same = now?.id === id, s = await get<{ group: Group; expenses: ExpenseRecord[] }>(`/groups/${id}${same ? `?since=${now!.seq}` : ''}`);
+    if (this.wanted === id) this.take(s.group, s.expenses, !same); // si no, mientras llegaba se ha abierto otro
   }
-  private take(group: Group, expenses: readonly ExpenseRecord[]) {
+  /** Pide lo que falte si el grupo va por delante. Antes espera a lo que esté en camino: suele ser lo propio, que ya trae su respuesta. */
+  async catchUp(id: string, seq = Infinity) { await this.queue; if (this.wanted === id && (this.group()?.seq ?? -1) < seq) await this.open(id); }
+  /** `whole`: son todos, y no solo los que han cambiado. */
+  private take(group: Group, expenses: readonly ExpenseRecord[], whole = false) {
     if (this.group()?.id === group.id && this.group()!.seq > group.seq) return; // una respuesta antigua que llega tarde
     this.group.set(group);
-    if (expenses.length) this.all.update((m) => new Map([...m, ...expenses.map((e) => [e.id, e] as const)]));
+    if (expenses.length || whole) this.all.update((m) => new Map([...(whole ? [] : m), ...expenses.map((e) => [e.id, e] as const)]));
   }
+  /** Hay una orden propia en camino que toca esa línea. */
+  busy(expense: string, item: string) { return this.sending().some((c) => c.expense === expense && (!('item' in c) || c.item === item)); }
   expense(id: string) { return this.shown().get(id); }
 
   /** Envía una orden. Si se corta la red se repite con el mismo identificador: nunca se aplica dos veces. */
-  private async send(body: object): Promise<Result> {
-    const group = this.group()!;
+  private async send(group: string, body: object): Promise<Result> {
     for (let i = 0; ; i++) {
       try {
-        const r = await post<Result>(`/groups/${group.id}/commands`, body);
-        // Si otros han cambiado algo entre medias, se pide también lo suyo.
-        if (r.group.seq > group.seq + 1) await this.open(group.id); else this.take(r.group, r.expense ? [r.expense] : []);
+        const r = await post<Result>(`/groups/${group}/commands`, body), now = this.group(); if (this.wanted !== group || !now) return r;
+        // Si es justo el cambio siguiente, no hace falta nada más. Si no, otros han cambiado algo entre medias y se pide también lo suyo.
+        if (now.id === group && r.change?.seq === now.seq + 1 && r.group.seq === r.change.seq) this.take(r.group, r.expense ? [r.expense] : []); else if (now.id !== group || r.group.seq > now.seq) await this.open(group);
         return r;
       } catch (e) { if (!(e instanceof ApiError) || e.status || i >= 2) throw e; await pause(500 * 2 ** i); }
     }
   }
   /** De una en una y en el orden en que se dieron. */
   order(order: Order): Promise<Result> {
-    const body = { id: newId(), ...order }, r = this.queue.then(() => this.send(body));
+    const body = { id: newId(), ...order }, group = this.group()!.id, r = this.queue.then(() => this.send(group, body)); // al grupo en el que se dio, aunque después se abra otro
     this.queue = r.catch(() => {}); return r;
   }
   /** Como `order`, pero se ve al momento. Si falla, vuelve a como estaba. */
