@@ -33,7 +33,7 @@ test('la copia no lleva el enlace del grupo ni qué cuenta hizo cada cambio', as
 });
 test('un fichero que no cuadra se rechaza, y dice qué falla', async () => {
   const t = await start(), good = trip(await t.app.backup(GROUP)), e = good.expenses[0]!, g = good.group, bad = (x: Partial<Backup>, re: RegExp) => assert.throws(() => unpack({ ...good, ...x }, COPY), (y) => y instanceof RuleError && re.test(y.message), String(re));
-  bad({ expenses: [e, e] }, /«Cena» está repetido/); bad({ expenses: [{ ...e, payers: [{ member: 'nadie', amount: null }] }] }, /^«Cena»: /); bad({ expenses: [{ ...e, weights: [{ member: 'nadie', weight: 1 }] }] }, /«Cena»: hay alguien que no está/); bad({ expenses: [{ ...e, items: [{ ...e.items[0]!, shares: [{ member: 'nadie', mode: 'weight', value: 1 }] }] }] }, /^«Cena»: /);
+  bad({ expenses: [e, e] }, /«Cena» está repetido/); bad({ expenses: [{ ...e, payers: [{ member: 'nadie', amount: null }] }] }, /^«Cena»: /); for (const weights of [[{ member: 'nadie', weight: 1 }], [{ member: 'ana', weight: 1 }, { member: 'nadie', weight: 1 }]]) bad({ expenses: [{ ...e, weights }] }, /«Cena»: hay alguien que no está/); bad({ expenses: [{ ...e, items: [{ ...e.items[0]!, shares: [{ member: 'nadie', mode: 'weight', value: 1 }] }] }] }, /^«Cena»: /);
   bad({ group: { ...g, members: [] } }, /participar/); bad({ group: { ...g, members: [...g.members, { ...g.members[0]!, id: 'otra' }] } }, /Ya hay alguien/);
   for (const x of [{ ...good, format: 'otro' }, { ...good, version: 2 }, { ...good, mas: 1 }, { ...good, group: { ...g, id: GROUP } }, {}, null]) assert.throws(() => backup.parse(x, ''), ShapeError);
 });
@@ -62,4 +62,8 @@ test('CSV: lo abre bien una hoja de cálculo en español', async () => {
   assert.equal(csv, ['\ufeffFecha;Tipo;Nombre;Importe;Moneda;Sin repartir;Pagó Ana;Pagó Luis;Pagó Marta;Le toca a Ana;Le toca a Luis;Le toca a Marta;Nota',
     '30/11/2026;Ingreso;fianza;-10,00;EUR;0,00;-10,00;0,00;0,00;-6,00;-4,00;0,00;', '01/12/2026;Gasto;luz;10,00;EUR;0,00;10,00;0,00;0,00;6,00;4,00;0,00;"dos\nlíneas; y ""comillas"""', "01/12/2026;Gasto;'=1+1;10,00;EUR;0,00;6,00;4,00;0,00;6,00;4,00;0,00;", '27/12/2026;Gasto;Cena;31,00;EUR;31,00;31,00;0,00;0,00;0,00;0,00;0,00;', ''].join('\r\n'));
   for (const s of ['=A1', '+1', '-1', '@x', '\tx']) assert.match(toCsv({ ...group, members: [{ ...group.members[0]!, name: s }] }, expenses.map((e) => ({ ...e, title: s, note: s }))).split('\r\n')[1]!, /;'[=+\-@\t]/, s);
+});
+test('CSV: por fecha y después por orden de alta; los pagos con su nombre, y un signo en medio no es una fórmula', async () => {
+  const t = await start(), make = (id: string, date: string, title: string, x: object = {}) => t.run({ type: 'expense.create', expense: { id, title, date, payers: [{ member: 'ana', amount: null }], items: [{ id: `${id}-1`, name: '', amount: 500 }], ...x } } as never); await make('a', '2026-12-30', 'Pre-cena'); await make('b', '2026-12-28', 'Pan'); await make('c', '2026-12-30', 'a@b = c'); await make('d', '2026-12-29', 'Pago', { kind: 'transfer', items: [{ id: 'd-1', name: '', amount: 500, shares: [{ member: 'luis', mode: 'weight', value: 1 }] }] });
+  const { group, expenses } = await t.app.read(GROUP), rows = (l: typeof expenses) => toCsv(group, l).split('\r\n').slice(1, -1).map((r) => r.split(';').slice(0, 3).join(' ')), want = ['27/12/2026 Gasto Cena', '28/12/2026 Gasto Pan', '29/12/2026 Pago Pago', '30/12/2026 Gasto Pre-cena', '30/12/2026 Gasto a@b = c']; assert.deepEqual(rows(expenses), want); assert.deepEqual(rows([...expenses].reverse()), want);
 });

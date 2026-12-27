@@ -74,6 +74,12 @@ test('participantes: añadir, renombrar, quitar y coeficientes', async () => {
   await t.run({ type: 'group.edit', changes: { members: [{ id: 'pau', active: false }] } }); await assert.rejects(t.run({ type: 'item.join', expense: 'e', item: 'l', member: 'pau' }), /no está en el grupo/); await assert.rejects(t.run({ type: 'group.edit', changes: { members: ['ana', 'luis', 'marta', 'eva'].map((id) => ({ id, active: false })) } }), /participar/);
   assert.equal((await t.run({ type: 'group.edit', changes: {} })).change, null);
 });
+test('deshacer el alta de alguien: se puede si no tiene gastos, aunque los demás sí', async () => {
+  const add = async () => { const t = await start(); await t.dinner(); const r = await t.run({ type: 'member.add', member: { id: 'zoe', name: 'Zoe' } }); return { ...t, undo: () => t.run({ type: 'change.undo', change: r.change!.id }) }; }, no = (p: Promise<unknown>) => assert.rejects(p, (e) => e instanceof RuleError && /ya tiene gastos/.test(e.message));
+  const a = await add(); assert.deepEqual((await a.undo()).group.members.map((m) => m.id), ['ana', 'luis', 'marta']);
+  const b = await add(); await b.run({ type: 'item.join', expense: 'cena', item: 'cena-vino', member: 'zoe' }); await no(b.undo()); const c = await add(); await c.run({ type: 'extra.set', expense: 'cena', extra: { id: 'p', kind: 'tip', amount: 100, shares: [{ member: 'ana', mode: 'weight', value: 1 }, { member: 'zoe', mode: 'weight', value: 1 }] } }); await no(c.undo());
+  const d = await add(); await d.run({ type: 'expense.edit', expense: 'cena', changes: { payers: [{ member: 'zoe', amount: null }] } }); await no(d.undo()); const e = await add(); await e.run({ type: 'extra.set', expense: 'cena', extra: { id: 'p', kind: 'tip', amount: 100, shares: null } }); assert.equal((await e.undo()).group.members.length, 3, 'una propina entre todos no nombra a nadie');
+});
 test('el saldo se explica gasto a gasto', async () => {
   const t = await start(); await assert.rejects(t.app.read('nada'), NotFoundError);
   await t.dinner('a'); await t.dinner('b'); await t.run({ type: 'expense.everyone', expense: 'a' }); await t.run({ type: 'expense.everyone', expense: 'b' }); await t.run({ type: 'expense.edit', expense: 'a', changes: { date: '2026-12-28' } });
