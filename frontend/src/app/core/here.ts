@@ -1,6 +1,8 @@
 import { inject, Injectable, signal } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
 import type { Lobby } from '@core/application/contract';
 import { ApiError, get, newId, post, put } from './api';
+import { Data } from './data';
 import { Session } from './session';
 
 /** El grupo abierto y quién soy en él. */
@@ -20,3 +22,9 @@ export class Here {
   /** Añadirse a la lista y elegirse. */
   async join(name: string) { const member = { id: newId(), name }; await post(`/groups/${this.lobby()!.id}/commands`, { id: newId(), type: 'member.add', member }); await this.choose(member.id); }
 }
+/** Páginas de dentro de un grupo. Quien aún no ha entrado pasa por la puerta y después sigue a donde iba. */
+export const insideGuard: CanActivateFn = async (route, state) => {
+  const here = inject(Here), data = inject(Data), router = inject(Router), group = route.paramMap.get('group')!, l = await here.load(group).catch(() => null);
+  if (!l?.members.some((m) => m.id === l.me)) return router.createUrlTree(['/g', group], { queryParams: { volver: state.url } });
+  return data.open(group).then(() => true, () => router.createUrlTree(['/g', group]));
+};

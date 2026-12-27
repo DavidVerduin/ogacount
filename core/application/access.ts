@@ -4,7 +4,7 @@ import type { Account, Lobby, NewGroup, Signup } from './contract.ts';
 import { AccessError, ConflictError, ForbiddenError, found } from './errors.ts';
 import { balancesOf, buildGroup } from './groups.ts';
 import { limiter } from './limiter.ts';
-import type { Actor, Clock, Grant, Ids, Session, Store, Tx, User, Vault } from './ports.ts';
+import type { Actor, Clock, Grant, Ids, Prefs, Session, Store, Tx, User, Vault } from './ports.ts';
 import { newPassword, tidy } from './words.ts';
 
 export interface Policy { sessionMs: number; attempts: number; windowMs: number; signupsPerHour: number; }
@@ -16,7 +16,7 @@ export type AccessControl = ReturnType<typeof accessService>;
 
 const SIGN_IN = 'Inicia sesión para continuar', NOT_IN = 'Entra con el enlace y la contraseña del grupo', NO_MEMBER = 'Esa persona no está en el grupo';
 const REGISTRATION = 'registrationOpen';
-export const publicUser = ({ id, username, displayName, role }: User): Account => ({ id, username, displayName, role });
+export const publicUser = ({ id, username, displayName, role, prefs }: User): Account => ({ id, username, displayName, role, prefs });
 
 export function accessService({ store, clock, ids, vault, policy }: AccessDeps) {
   const p = { ...POLICY, ...policy };
@@ -93,14 +93,14 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
       const passwordHash = await vault.hash(input.password), username = input.username.toLowerCase();
       return store.atomic(async (tx) => {
         if (await tx.userByName(username)) throw new ConflictError('Ese nombre de usuario ya existe');
-        const user: User = { id: ids.next(), username, displayName: input.displayName, passwordHash, role: 'user', disabled: false, createdAt: clock.now() };
+        const user: User = { id: ids.next(), username, displayName: input.displayName, passwordHash, role: 'user', disabled: false, createdAt: clock.now(), prefs: {} };
         await tx.saveUser(user);
         return signIn(tx, v, user);
       });
     },
     logout: (v: Viewer | null) => store.atomic(async (tx) => { if (v) await tx.deleteSession(v.session.digest); return { ok: true }; }),
     /** Cambiar la contraseña cierra las demás sesiones, y devuelve la llave de una nueva. */
-    async update(origin: string, v: Viewer | null, input: { displayName?: string | undefined; password?: string | undefined; currentPassword?: string | undefined }): Promise<{ token: string | null; user: Account }> {
+    async update(origin: string, v: Viewer | null, input: { displayName?: string | undefined; prefs?: Prefs | undefined; password?: string | undefined; currentPassword?: string | undefined }): Promise<{ token: string | null; user: Account }> {
       const now = account(v); let passwordHash = now.passwordHash;
       if (input.password !== undefined) {
         const forgive = attempt(origin, 'cuenta', now.username);
@@ -108,7 +108,7 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
         forgive(); passwordHash = await vault.hash(input.password);
       }
       return store.atomic(async (tx) => {
-        const user = { ...found(await tx.user(now.id), SIGN_IN), displayName: input.displayName ?? now.displayName, passwordHash };
+        const saved = found(await tx.user(now.id), SIGN_IN), user = { ...saved, displayName: input.displayName ?? saved.displayName, passwordHash, prefs: { ...saved.prefs, ...input.prefs } };
         await tx.saveUser(user);
         if (input.password === undefined) return { token: null, user: publicUser(user) };
         await tx.deleteSessionsOf(user.id);
@@ -188,7 +188,7 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     async ensureAdmin(username: string, password: string): Promise<string | null> {
       if ((await store.atomic((tx) => tx.users())).some((u) => u.role === 'admin')) return null;
       const chosen = password || ids.next().slice(0, 12), passwordHash = await vault.hash(chosen);
-      await store.atomic((tx) => tx.saveUser({ id: ids.next(), username: username.toLowerCase(), displayName: username, passwordHash, role: 'admin', disabled: false, createdAt: clock.now() }));
+      await store.atomic((tx) => tx.saveUser({ id: ids.next(), username: username.toLowerCase(), displayName: username, passwordHash, role: 'admin', disabled: false, createdAt: clock.now(), prefs: {} }));
       return password ? null : chosen;
     },
   };

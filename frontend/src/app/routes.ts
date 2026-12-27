@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { insideGuard } from './core/here';
 import { adminGuard, userGuard } from './core/session';
 
 export const routes: Routes = [
@@ -6,6 +7,9 @@ export const routes: Routes = [
   { path: 'entrar', title: 'Entrar · Ogacount', loadComponent: () => import('./pages/auth.page').then((m) => m.AuthPage) },
   { path: 'cuenta', title: 'Mi cuenta · Ogacount', canActivate: [userGuard], loadComponent: () => import('./pages/account.page').then((m) => m.AccountPage) },
   { path: 'admin', title: 'Administración · Ogacount', canActivate: [adminGuard], loadComponent: () => import('./pages/admin.page').then((m) => m.AdminPage) },
+  { path: 'ajustes', title: 'Ajustes · Ogacount', loadComponent: () => import('./pages/settings.page').then((m) => m.SettingsPage) },
+  { path: 'nuevo', title: 'Grupo nuevo · Ogacount', canActivate: [userGuard], loadComponent: () => import('./pages/new-group.page').then((m) => m.NewGroupPage) },
+  { path: 'g/:group/ajustes', title: 'Ajustes del grupo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/group-settings.page').then((m) => m.GroupSettingsPage) },
   { path: 'g/:group', title: 'Grupo · Ogacount', loadComponent: () => import('./pages/group.page').then((m) => m.GroupPage) },
   { path: '**', redirectTo: '' },
 ];

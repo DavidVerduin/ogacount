@@ -57,10 +57,10 @@ export function storeSuite(name: string, open: () => Store): void {
   });
 
   it('cuentas, sesiones, permisos y ajustes', async () => {
-    const s = open(), user = (id: string, createdAt = 1): User => ({ id, username: `n-${id}`, displayName: 'Ñ', passwordHash: 'x', role: 'user', disabled: false, createdAt });
+    const s = open(), user = (id: string, createdAt = 1): User => ({ id, username: `n-${id}`, displayName: 'Ñ', passwordHash: 'x', role: 'user', disabled: false, createdAt, prefs: {} });
     const session = (id: string, u: string | null, expiresAt = 100) => ({ id, digest: `d-${id}`, user: u, expiresAt }), grant = (subject: string, g: string, member: string | null = null, open = true) => ({ subject, group: g, member, open });
     await s.atomic(async (tx) => {
-      await tx.saveGroup(group('a')); await tx.saveGroup(group('b')); await tx.saveUser(user('1', 5)); await tx.saveUser(user('2', 6)); await tx.saveUser({ ...user('1', 5), disabled: true, role: 'admin' });
+      await tx.saveGroup(group('a')); await tx.saveGroup(group('b')); await tx.saveUser(user('1', 5)); await tx.saveUser(user('2', 6)); await tx.saveUser({ ...user('1', 5), disabled: true, role: 'admin', prefs: { theme: 'noche' } }); assert.deepEqual((await tx.user('1'))!.prefs, { theme: 'noche' });
       assert.deepEqual((await tx.users()).map((u) => [u.id, u.disabled, u.role]), [['1', true, 'admin'], ['2', false, 'user']]); assert.deepEqual(await tx.userByName('n-2'), user('2', 6)); assert.deepEqual(await tx.user('2'), user('2', 6)); assert.equal(await tx.user('9'), null); assert.equal(await tx.userByName('9'), null);
       for (const x of [session('s1', '1'), session('s2', '1'), session('s3', null), session('s4', null, 10), session('s5', '2')]) await tx.saveSession(x); await tx.saveSession(session('s5', '2', 200)); assert.deepEqual(await tx.session('d-s5'), session('s5', '2', 200)); assert.deepEqual(await tx.session('d-s3'), session('s3', null)); assert.equal(await tx.session('no'), null);
       for (const g of [grant('s:s3', 'a', 'ana'), grant('s:s4', 'a'), grant('u:1', 'a', null, false), grant('u:1', 'b')]) await tx.saveGrant(g); await tx.saveGrant(grant('s:s3', 'a', 'luis')); assert.deepEqual(await tx.grant('s:s3', 'a'), grant('s:s3', 'a', 'luis')); assert.deepEqual(await tx.grant('u:1', 'a'), grant('u:1', 'a', null, false)); assert.equal(await tx.grant('u:2', 'a'), null);

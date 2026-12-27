@@ -76,21 +76,23 @@ const username = text({ max: 30, pattern: /^[A-Za-z0-9._-]{3,30}$/ }), displayNa
 const secret = (min: number): Shape<string> => text({ max: 200, pattern: new RegExp(`^[^]{${min},200}$`) });
 export const credentials = object({ username: text({ max: 60 }), password: secret(0) });
 export const signup = object({ username, displayName, password: secret(8) });
-export const profile = object({ displayName: optional(displayName), password: optional(secret(8)), currentPassword: optional(secret(0)) });
+const prefs = object({ theme: optional(text({ max: 20, pattern: /^[a-z]{1,20}$/ })), help: optional(flag) });
+/** De `prefs` se cambia solo lo que viene. */
+export const profile = object({ displayName: optional(displayName), prefs: optional(prefs), password: optional(secret(8)), currentPassword: optional(secret(0)) });
 export const entry = object({ password: text({ max: 200 }) });
 export const choice = object({ member: id });
 export const newLock = object({ closeSessions: flag });
 export const userEdit = object({ disabled: optional(flag), password: optional(secret(8)) });
 export const registration = object({ registrationOpen: flag });
 const role = oneOf('admin', 'user');
-export const account = object({ id: text({ max: 64 }), username, displayName, role });
+export const account = object({ id: text({ max: 64 }), username, displayName, role, prefs });
 /** `canRegister`: el registro está abierto, o ha entrado en algún grupo como invitado. */
 export const sessionInfo = object({ user: nullable(account), canRegister: flag });
 /** Lo que se ve al entrar en un grupo. `taken`: otra persona ya ha dicho ser ese participante. */
 export const lobby = object({ id: groupId, name, me: nullable(id), owner: flag, members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), taken: flag }), MAX_MEMBERS) });
 export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, people: integer(0, MAX_MEMBERS), balance: cents }), 1000) });
 export const invitation = object({ password: text({ max: 200 }) });
-export const adminView = object({ registrationOpen: flag, users: list(object({ id: text({ max: 64 }), username, displayName, role, disabled: flag, createdAt: when }), 10_000) });
+export const adminView = object({ registrationOpen: flag, users: list(object({ id: text({ max: 64 }), username, displayName, role, prefs, disabled: flag, createdAt: when }), 10_000) });
 export const done = object({ ok: flag });
 export type Signup = Infer<typeof signup>;
 export type Lobby = Infer<typeof lobby>;

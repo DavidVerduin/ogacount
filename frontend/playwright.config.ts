@@ -1,8 +1,13 @@
+import { readdirSync, statSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
 
 /** Servidor real con base temporal y el build de Angular. Cada prueba corre en móvil y PC con Chromium, y en móvil con WebKit. */
 const PORT = 4710;
 const size = (width: number, height: number, touch: boolean) => ({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+// Las pruebas usan lo ya compilado: si el código es más nuevo, se estaría probando otra cosa.
+const newest = (dir: string): number => Math.max(0, ...readdirSync(dir, { withFileTypes: true }).map((e) => (e.isDirectory() ? newest(`${dir}/${e.name}`) : statSync(`${dir}/${e.name}`).mtimeMs)));
+if (newest('src') > newest('dist')) throw new Error('El paquete compilado es anterior al código: ejecuta antes «npm run build».');
+
 export default defineConfig({
   testDir: './e2e', outputDir: process.env['PW_OUT'] ?? 'test-results/run', timeout: 45_000, workers: process.env['PW_WORKERS'] ? Number(process.env['PW_WORKERS']) : 2, fullyParallel: true, retries: 0, reporter: [['list']],
   snapshotPathTemplate: '{testDir}/capturas/{arg}-{projectName}{ext}',

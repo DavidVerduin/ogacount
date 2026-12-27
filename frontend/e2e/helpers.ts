@@ -8,7 +8,8 @@ export async function shot(page: Page, info: TestInfo, name: string) {
   await a11y(page, name);
 }
 export async function fits(page: Page, name = '') {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `desbordamiento horizontal en ${name}`).toBeLessThanOrEqual(0);
+  const out = await page.evaluate(() => (document.documentElement.scrollWidth <= innerWidth ? [] : [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).map((e) => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} «${(e.textContent ?? '').trim().slice(0, 25)}» +${Math.round(e.getBoundingClientRect().right - innerWidth)}`).concat('la página es más ancha que la pantalla')));
+  expect(out, `desbordamiento horizontal en ${name}`).toEqual([]);
 }
 /** Reglas WCAG 2.2 AA que se pueden comprobar de forma automática, y tamaño mínimo de lo que se toca. */
 export async function a11y(page: Page, name = '') {

@@ -7,8 +7,8 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T02 | Dominio: reparto, saldos y liquidación | Fusionada |
 | T03 | Casos de uso, SQLite y API | Fusionada |
 | T04 | Cuentas, enlace con contraseña y elegir quién eres | Fusionada |
-| T05 | Grupos, temas y ajustes, con coeficientes | Siguiente |
-| T06 | Gasto rápido | Pendiente |
+| T05 | Grupos, temas y ajustes, con coeficientes | Fusionada |
+| T06 | Gasto rápido | Siguiente |
 | T07 | Ticket por líneas | Pendiente |
 | T08 | Ticket en vivo | Pendiente |
 | T09 | Saldos y liquidar | Pendiente |

@@ -27,7 +27,9 @@ export interface ExpenseRecord extends Expense { deleted: boolean; weights: Weig
 /** Un renglón del historial. `id` es el de la orden que lo causó. `title`, el nombre del gasto en ese momento. */
 export interface Change { id: string; seq: number; at: number; actor: Actor; type: string; expense: string | null; title: string; edits: Edit[]; undoes: string | null; }
 
-export interface User { id: string; username: string; displayName: string; passwordHash: string; role: 'admin' | 'user'; disabled: boolean; createdAt: number; }
+/** Lo que cada uno elige para sí. `help`: ya ha visto la ayuda. */
+export interface Prefs { theme?: string | undefined; help?: boolean | undefined; }
+export interface User { id: string; username: string; displayName: string; passwordHash: string; role: 'admin' | 'user'; disabled: boolean; createdAt: number; prefs: Prefs; }
 /** Un navegador que ha entrado. `user` a `null`: invitado. */
 export interface Session { id: string; digest: string; user: string | null; expiresAt: number; }
 /** Permiso para un grupo. `subject` es una cuenta (`u:…`) o la sesión de un invitado (`s:…`). Con `open` a falso hay que volver a poner la contraseña, pero se recuerda quién era. */

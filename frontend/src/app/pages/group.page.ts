@@ -1,15 +1,18 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, effect, ElementRef, inject, Injector, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { Data } from '../core/data';
 import { Here } from '../core/here';
 import { Session } from '../core/session';
 import { Icon } from '../ui/icon';
+import { Help } from '../ui/help';
+import { Invite } from '../ui/invite';
 import { Topbar } from '../ui/topbar';
 
 type Step = 'puerta' | 'quien' | 'dentro';
 /** Un grupo. Quien llega con el enlace pone la contraseña, dice quién es y ya está dentro. */
 @Component({
-  selector: 'page-group', imports: [FormsModule, RouterLink, Icon, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'page-group', imports: [FormsModule, RouterLink, Help, Icon, Invite, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@switch (step()) {
     @case ('puerta') { <main class="door"><img src="favicon.svg" alt="" width="64" height="64"><h1 tabindex="-1">Entrar en el grupo</h1>
       <form class="panel" (ngSubmit)="enter()"><label class="field"><span>Contraseña que te han pasado con el enlace</span><input name="p" [(ngModel)]="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cuatro palabras" required></label>
@@ -21,27 +24,38 @@ type Step = 'puerta' | 'quien' | 'dentro';
         @if (adding()) { <form (ngSubmit)="join()"><label class="field"><span>Tu nombre</span><input name="n" [(ngModel)]="name" maxlength="40" autocomplete="nickname" required></label><button class="btn primary" [disabled]="busy()">Añadirme</button></form> }
         @else { <button class="btn ghost" type="button" (click)="adding.set(true)">No estoy en la lista</button> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }</div></main> }
-    @case ('dentro') { <ui-topbar back="/" [heading]="here.lobby()!.name"/><main class="page"><section class="panel"><p>Eres <b>{{ me() }}</b>.</p><button class="btn" type="button" (click)="step.set('quien')"><ui-icon name="users"/>No soy {{ me() }}</button></section>
-      <p class="muted">Aquí se verán los gastos del grupo.</p></main> }
+    @case ('dentro') { <ui-topbar back="/" [heading]="data.group()!.name"><a class="btn ghost icon" [routerLink]="['/g', group(), 'ajustes']" aria-label="Ajustes del grupo"><ui-icon name="settings"/></a></ui-topbar><main class="page"><ui-help/>
+      @if (alone()) { <section class="panel"><h2>Invita a los demás</h2><ui-invite [group]="group()" [name]="data.group()!.name"/></section> }<p class="muted">Aquí se verán los gastos del grupo.</p></main> }
     @default { @if (error()) { <main class="door"><h1 tabindex="-1">No se ha podido abrir</h1><p role="alert">{{ error() }}</p><button class="btn primary" type="button" (click)="open(group())">Volver a intentarlo</button></main> } }
   }`,
   styles: `.door{min-height:100dvh;display:grid;gap:1rem;align-content:center;justify-content:center;justify-items:center;grid-template-columns:min(420px,calc(100vw - 2rem));padding:2rem 0} .door .panel{width:100%} h1{text-align:center;overflow-wrap:anywhere} h1:focus{outline:none} ul{list-style:none;padding:0;display:grid;gap:.6rem} li .btn{width:100%} li>.btn{text-align:left;min-height:56px;font-size:1.05rem;overflow-wrap:anywhere} form:not(.panel),.doubt{display:grid;gap:.7rem} .doubt{padding:.8rem 0 .4rem}`,
 })
 export class GroupPage {
   readonly here = inject(Here); readonly s = inject(Session); private readonly host = inject<ElementRef<HTMLElement>>(ElementRef); private readonly injector = inject(Injector);
-  readonly group = input.required<string>();
+  readonly data = inject(Data); private readonly router = inject(Router);
+  readonly group = input.required<string>(); /** A dónde iba antes de tener que entrar. */ readonly volver = input<string>(); /** Quiere decir que es otra persona. */ readonly cambiar = input<string>();
+  /** Nadie más ha entrado todavía: lo siguiente es invitar. */
+  readonly alone = computed(() => !this.here.lobby()?.members.some((m) => m.taken));
   readonly step = signal<Step | ''>(''); readonly error = signal(''); readonly busy = signal(false); readonly adding = signal(false); /** Participante ya elegido por otro que se quiere elegir. */ readonly doubt = signal('');
   password = ''; name = '';
-  readonly me = () => { const l = this.here.lobby()!; return l.members.find((m) => m.id === l.me)?.name; };
+  private readonly me = () => { const l = this.here.lobby()!; return l.members.some((m) => m.id === l.me); };
   constructor() {
-    effect(() => { this.open(this.group()); });
+    effect(() => { const g = this.group(), other = !!this.cambiar(); untracked(() => this.open(g, other)); });
     // Al cambiar de paso, el foco va al título: con lector de pantalla se oye dónde se está.
     effect(() => { if (this.step()) afterNextRender({ read: () => this.host.nativeElement.querySelector<HTMLElement>('h1[tabindex]')?.focus() }, { injector: this.injector }); });
   }
-  open(group: string) { return this.go(async () => { this.step.set(''); await this.s.load(); await this.here.load(group); }); }
-  private async go(fn: () => Promise<unknown>) {
+  open(group: string, other = false) { return this.go(async () => { this.step.set(''); await this.s.load(); await this.here.load(group); }, other); }
+  private async go(fn: () => Promise<unknown>, other = false) {
     this.busy.set(true); this.error.set('');
-    try { await fn(); const l = this.here.lobby(); this.doubt.set(''); this.step.set(!l ? 'puerta' : this.me() ? 'dentro' : 'quien'); } catch (e: any) { this.error.set(e.message); } finally { this.busy.set(false); }
+    try {
+      await fn(); this.doubt.set('');
+      if (!this.here.lobby()) return this.step.set('puerta');
+      if (!this.me() || other) return this.step.set('quien');
+      await this.data.open(this.group());
+      const to = this.volver(); if (to?.startsWith(`/g/${this.group()}/`)) { await this.router.navigateByUrl(to, { replaceUrl: true }); return; }
+      if (this.cambiar()) { await this.router.navigate(['/g', this.group()], { replaceUrl: true }); return; }
+      this.step.set('dentro');
+    } catch (e: any) { this.error.set(e.message); } finally { this.busy.set(false); }
   }
   enter() { return this.go(() => this.here.enter(this.group(), this.password)); }
   pick(m: { id: string; taken: boolean }) { if (m.taken && m.id !== this.here.lobby()!.me) this.doubt.set(m.id); else this.choose(m.id); }
