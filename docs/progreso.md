@@ -4,8 +4,8 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | Tarea | Qué | Estado |
 |---|---|---|
 | T01 | Base: arquitectura, Docker, CI y wiki | Fusionada |
-| T02 | Dominio: reparto, saldos y liquidación | Siguiente |
-| T03 | Casos de uso, SQLite y API | Pendiente |
+| T02 | Dominio: reparto, saldos y liquidación | Fusionada |
+| T03 | Casos de uso, SQLite y API | Siguiente |
 | T04 | Cuentas, enlace con contraseña y elegir quién eres | Pendiente |
 | T05 | Grupos, temas y ajustes, con coeficientes | Pendiente |
 | T06 | Gasto rápido | Pendiente |

@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "lint": "tsc -p .",
-    "test": "node --test --test-timeout=300000 --experimental-test-coverage --test-coverage-include=domain/** --test-coverage-include=application/** --test-coverage-lines=95 --test-coverage-functions=95 --test-coverage-branches=95 test/*.test.ts"
+    "test": "node --test --test-timeout=300000 --experimental-test-coverage --test-coverage-include=domain/** --test-coverage-include=application/** --test-coverage-lines=95 --test-coverage-functions=95 --test-coverage-branches=95 test/*.test.ts",
+    "mutacion": "stryker run"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "^9.6.1",
+    "@stryker-mutator/tap-runner": "^9.6.1",
     "@types/node": "^22.0.0",
     "fast-check": "^4.0.0",
     "typescript": "~6.0.2"

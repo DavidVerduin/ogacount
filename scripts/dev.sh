@@ -4,6 +4,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; dir="${1:?carpeta}"; shift
 case "$dir" in frontend) img=mcr.microsoft.com/playwright:v1.66.0-noble ;; *) img=node:22-bookworm-slim ;; esac
+img="${DEV_IMG:-$img}" # las pruebas de mutación necesitan `ps`: DEV_IMG=node:22-bookworm
 read -ra extra <<<"${DEV_ARGS:-}"
 exec docker run --rm --init --ipc=host -u "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e NG_CLI_ANALYTICS=false \
   -v "$root":/repo -w "/repo/$dir" "${extra[@]}" "$img" "$@"

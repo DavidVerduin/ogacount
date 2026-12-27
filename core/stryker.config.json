@@ -1,0 +1,10 @@
+{
+  "testRunner": "tap",
+  "tap": { "testFiles": ["test/calc.test.ts", "test/expense.test.ts", "test/balance.test.ts"], "nodeArgs": ["--test-reporter=tap"] },
+  "mutate": ["domain/**/*.ts"],
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text", "progress-append-only"],
+  "clearTextReporter": { "allowColor": false, "logTests": false },
+  "thresholds": { "high": 95, "low": 90, "break": 85 },
+  "timeoutMS": 20000
+}
