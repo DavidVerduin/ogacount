@@ -18,8 +18,8 @@ const given = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o
 
 export function applyToGroup(g: Group, c: GroupCommand): Group {
   if (c.type === 'member.add') return { ...g, members: [...g.members, { id: c.member.id, name: c.member.name, weight: c.member.weight ?? defaultWeight(g), active: true }] };
-  const { name = g.name, members = [] } = c.changes;
-  return { ...g, name, members: members.reduce((l, m) => edit(l, m.id, (x) => ({ ...x, ...given(m) }), NO_MEMBER), g.members) };
+  const { name = g.name, archived = g.archived, members = [] } = c.changes;
+  return { ...g, name, archived, members: members.reduce((l, m) => edit(l, m.id, (x) => ({ ...x, ...given(m) }), NO_MEMBER), g.members) };
 }
 /** Quien llega nuevo pesa como los demás si todos pesan igual; si no, hay que decidirlo en los ajustes y empieza en cero. */
 function defaultWeight(g: Group): number {

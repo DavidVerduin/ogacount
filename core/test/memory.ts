@@ -35,6 +35,8 @@ export function memoryStore(): Store {
     deleteGrant: async (s, g) => { d.grants = d.grants.filter((x) => x.subject !== s || x.group !== g); },
     gate: async (g) => copy(d.gates.find((x) => x.group === g) ?? null),
     saveGate: async (g) => put(d.gates, g, (x) => x.group),
+    gone: async (before) => d.gates.filter((g) => g.deletedAt !== null && g.deletedAt < before).map((g) => g.group),
+    dropGroup: async (id) => { delete d.groups[id]; delete d.expenses[id]; delete d.changes[id]; d.grants = d.grants.filter((g) => g.group !== id); d.gates = d.gates.filter((g) => g.group !== id); },
     setting: async (k) => copy(d.settings[k] ?? null),
     saveSetting: async (k, v) => { d.settings[k] = copy(v); },
   });

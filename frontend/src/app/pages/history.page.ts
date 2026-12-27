@@ -8,18 +8,19 @@ import { Data } from '../core/data';
 import { Here } from '../core/here';
 import { Toast } from '../core/toast';
 import { dayOf, timeOf } from '../core/when';
+import { Archived } from '../ui/archived';
 import { Topbar } from '../ui/topbar';
 
 const FEW = 6;
 /** Quién cambió qué, con lo de antes y lo de ahora. Todo se puede deshacer. */
 @Component({
-  selector: 'page-history', imports: [RouterLink, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<ui-topbar [back]="back()" heading="Historial"/><main class="page">
+  selector: 'page-history', imports: [Archived, RouterLink, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<ui-topbar [back]="back()" heading="Historial"/><main class="page"><ui-archived/>
       @if (gasto()) { <p>Cambios de «{{ of()?.title }}». <a [routerLink]="['/g', group(), 'historial']">Ver los de todo el grupo</a></p> }
       @for (d of days(); track d.name) { <section><h2>{{ d.name }}</h2><ul class="panel">@for (c of d.list; track c.id) { <li><div class="grow"><p>@if (c.link) { <a [routerLink]="c.link" [queryParams]="c.query"><b>{{ c.head }}</b></a> } @else { <b>{{ c.head }}</b> }@if (c.fresh) {&ngsp;<span class="badge">nuevo</span>}</p>
             @if (c.details.length) { <ul class="small">@for (t of c.details.slice(0, open().has(c.id) ? undefined : few); track $index) { <li>{{ t }}</li> }</ul>@if (c.details.length > few && !open().has(c.id)) { <button class="btn ghost" type="button" (click)="expand(c.id)">Ver {{ c.details.length - few }} más</button> } }
             <p class="small muted">{{ c.who }}@if (c.guest) {&ngsp;<span class="badge">sin cuenta</span>}&ngsp;· {{ c.time }}</p></div>
-          @if (c.undone) { <span class="small muted">Deshecho</span> } @else { <button class="btn" type="button" (click)="data.undo(c.change)" [disabled]="busy()" [attr.aria-label]="'Deshacer: ' + c.head + ', ' + c.who + ', ' + c.time">Deshacer</button> }</li> }</ul></section> }
+          @if (c.undone) { <span class="small muted">Deshecho</span> } @else if (!data.closed()) { <button class="btn" type="button" (click)="data.undo(c.change)" [disabled]="busy()" [attr.aria-label]="'Deshacer: ' + c.head + ', ' + c.who + ', ' + c.time">Deshacer</button> }</li> }</ul></section> }
       @empty { @if (loaded()) { <p class="muted">Todavía no ha cambiado nada.</p> } }
       @if (more()) { <button class="btn" type="button" [disabled]="busy()" (click)="older()">Ver más</button> }</main>`,
   styles: `section{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem} section h2{font-size:1rem;color:var(--muted)} h2::first-letter{text-transform:uppercase} ul{list-style:none;padding:0} .panel{padding:.2rem 1.1rem;gap:0} .panel>li{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;padding:.8rem 0} .panel>li+li{border-top:1px solid var(--line)} .grow{flex:100 1 13rem;display:grid;gap:.25rem;overflow-wrap:anywhere} .grow a{color:var(--text)} .grow ul{display:grid;gap:.1rem} .ghost{justify-self:start;padding:.2rem 0}`,

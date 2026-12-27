@@ -25,7 +25,7 @@ export const newGroup = object({ id: groupId, name, currency: optional(oneOf(...
 export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)) });
 
 export const command = tagged({ id }, {
-  'group.edit': { changes: object({ name: optional(name), members: optional(list(object({ id, name: optional(text({ max: MAX_MEMBER_NAME })), weight: optional(weight), active: optional(flag) }), MAX_MEMBERS)) }) },
+  'group.edit': { changes: object({ name: optional(name), archived: optional(flag), members: optional(list(object({ id, name: optional(text({ max: MAX_MEMBER_NAME })), weight: optional(weight), active: optional(flag) }), MAX_MEMBERS)) }) },
   'member.add': { member: object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }) },
   'expense.create': { expense: newExpense },
   'expense.edit': { expense: id, changes: object({ kind: optional(kind), title: optional(name), date: optional(date), note: optional(note), payers: optional(payers), items: optional(list(object({ id, name: optional(name), amount: optional(amount), shares: optional(shares) }), MAX_ITEMS)) }) },
@@ -54,7 +54,8 @@ export type GroupCommand = CommandOf<'group.edit' | 'member.add'>;
 export type ExpenseCommand = Exclude<Command, GroupCommand | CommandOf<'expense.create' | 'change.undo'>>;
 
 const seq = integer(0, Number.MAX_SAFE_INTEGER), member = object({ id, name: text({ max: MAX_MEMBER_NAME }), weight, active: flag });
-export const group: Shape<Group> = object({ id: groupId, name, currency: oneOf(...CURRENCIES), createdAt: when, seq, members: list(member, MAX_MEMBERS) });
+const groupFields = { name, currency: oneOf(...CURRENCIES), createdAt: when, seq, archived: flag, members: list(member, MAX_MEMBERS) };
+export const group: Shape<Group> = object({ id: groupId, ...groupFields });
 export const expense: Shape<ExpenseRecord> = object({
   id, kind, title: name, date, note, payers, items: list(object({ id, name, amount, shares }), MAX_ITEMS), extras: list(extra, MAX_EXTRAS),
   deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq,
@@ -65,6 +66,10 @@ export const change: Shape<Change> = object({
   id, seq, at: when, actor: object({ id: text({ max: 80 }), name: text({ max: 80 }), member: nullable(id) }), type: text({ max: 40 }), expense: nullable(id), title: name,
   edits: list(object({ path, before: anything, after: anything, index: optional(integer(0, MAX_ITEMS)) }), 2000), undoes: nullable(id),
 });
+/** Copia de un grupo. Lleva los gastos borrados y el historial. */
+export const backup = object({ format: oneOf('ogacount'), version: integer(1, 1), exportedAt: when, group: object(groupFields), expenses: list(expense, 20_000), changes: list(change, 100_000) });
+export type Backup = Infer<typeof backup>;
+export const restored = object({ id: groupId, file: backup });
 export const snapshot = object({ group, expenses: list(expense, 100_000) });
 /** `change` a `null`: ya estaba así y no se ha guardado nada. */
 export const result = object({ change: nullable(change), group, expense: nullable(expense) });
@@ -96,7 +101,7 @@ export const account = object({ id: text({ max: 64 }), username, displayName, ro
 export const sessionInfo = object({ user: nullable(account), canRegister: flag });
 /** Lo que se ve al entrar en un grupo. `taken`: otra persona ya ha dicho ser ese participante. */
 export const lobby = object({ id: groupId, name, me: nullable(id), owner: flag, members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), taken: flag }), MAX_MEMBERS) });
-export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, people: integer(0, MAX_MEMBERS), balance: cents }), 1000) });
+export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, archived: flag, people: integer(0, MAX_MEMBERS), balance: cents }), 1000), deleted: list(object({ id: groupId, name, until: when }), 1000) });
 export const invitation = object({ password: text({ max: 200 }) });
 export const adminView = object({ registrationOpen: flag, users: list(object({ id: text({ max: 64 }), username, displayName, role, prefs, disabled: flag, createdAt: when }), 10_000) });
 export const done = object({ ok: flag });

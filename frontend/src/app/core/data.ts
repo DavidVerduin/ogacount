@@ -3,7 +3,7 @@ import { applyToExpense } from '@core/application/apply';
 import type { ExpenseCommand, Result } from '@core/application/contract';
 import type { Change, ExpenseRecord } from '@core/application/ports';
 import type { Cast } from '@core/application/story';
-import type { Group } from '@core/domain/group';
+import { checkOpen, type Group } from '@core/domain/group';
 import type { Clash } from '@core/domain/patch';
 import { ApiError, get, newId, post, type LiveOrder, type Order } from './api';
 import { Toast } from './toast';
@@ -29,6 +29,8 @@ export class Data {
   });
   readonly expenses = computed(() => [...this.shown().values()].filter((e) => !e.deleted));
   readonly members = computed(() => new Map(this.group()?.members.map((m) => [m.id, m])));
+
+  /** Archivado: se mira y no se toca. */ readonly closed = computed(() => !!this.group()?.archived);
 
   /** El último grupo que se ha pedido abrir. */ private wanted = '';
   async open(id: string) {
@@ -65,6 +67,7 @@ export class Data {
   }
   /** Como `order`, pero se ve al momento. Si falla, vuelve a como estaba. */
   now(order: LiveOrder): Promise<Result> {
+    try { checkOpen(this.group()!); } catch (e) { return Promise.reject(e); }
     const c = { id: newId(), ...order } as ExpenseCommand; this.sending.update((l) => [...l, c]);
     return this.order(c).finally(() => this.sending.update((l) => l.filter((x) => x !== c)));
   }

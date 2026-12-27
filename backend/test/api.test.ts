@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { openDb } from '../src/adapters/sqlite/db.ts';
@@ -41,6 +43,8 @@ test('la API y su descripción coinciden: mismas rutas y mismas respuestas', asy
   assert.equal((await luis.post('/accounts', { username: 'Luis', displayName: 'Luis', password: CLAVE })).body.username, 'luis'); assert.equal((await luis.patch('/me', { password: 'otra-clave-1', currentPassword: CLAVE })).status, 200); assert.equal((await luis.patch('/me', { displayName: 'L' })).body.displayName, 'L'); assert.equal((await luis.get('/admin')).status, 403);
   const users = (await ana.get('/admin')).body.users; assert.equal((await ana.put('/admin/registration', { registrationOpen: true })).body.registrationOpen, true); assert.equal((await ana.patch(`/admin/users/${users[1].id}`, { disabled: false })).status, 200); assert.equal((await ana.post(`/groups/${G}/invitation`, { closeSessions: false })).status, 200);
   await luis.live(G); assert.equal((await luis.del(`/groups/${G}/me`)).status, 200); assert.equal((await luis.del('/session')).status, 200); assert.equal(luis.jar.size, 0); await ana.get('/health'); await ana.get('/openapi.json'); await ana.post('/usage', { trips: [], sequels: [] });
+  const file = (await ana.get(`/groups/${G}/export`)).body; assert.equal((await ana.post('/groups/import', { id: H, file })).status, 201); assert.deepEqual((await ana.get(`/groups/${H}/balances`)).body, (await ana.get(`/groups/${G}/balances`)).body);
+  assert.equal((await ana.del(`/groups/${H}`)).status, 200); assert.equal((await ana.get(`/groups/${H}`)).status, 404); assert.equal((await ana.get('/groups')).body.deleted[0].id, H); assert.equal((await ana.post(`/groups/${H}/recover`, undefined)).status, 200); assert.equal((await ana.get(`/groups/${H}`)).status, 200);
   const stack = (s.app as any).router.stack.find((l: any) => l.name === 'router').handle.stack, real = stack.flatMap((l: any) => Object.keys(l.route.methods).map((m) => `${m} ${l.route.path.replace(/:(\w+)/g, '{$1}')}`)).sort();
   assert.deepEqual(Object.entries(s.doc.paths).flatMap(([p, o]) => Object.keys(o).map((m) => `${m} ${p}`)).sort(), real); assert.deepEqual([...s.used].sort(), real, 'cada ruta se ha probado al menos una vez');
 });
@@ -51,6 +55,7 @@ test('cada fallo tiene su código y un mensaje que se puede enseñar', async (t)
     [order({ id: 'x', type: 'expense.edit', expense: 'cena', changes: { title: ' ' } }), 422, /Ponle un nombre/], [order({ id: 'x', type: 'item.leave', expense: 'cena', item: 'no', member: 'ana' }), 404, /línea/], [s.browser().get('/admin'), 401, /Inicia sesión/], [s.browser().post('/session', { username: 'admin', password: 'x' }), 401, /incorrectos/], [s.browser().post('/accounts', { username: 'eva', displayName: 'Eva', password: 'corta' }), 400, /^password/],
   ];
   for (const [r, status, message] of cases) { const x = await r; assert.equal(x.status, status, x.raw); assert.match(x.body.error, message); assert.equal(x.body.clashes, undefined); }
+  const file = (await ana.get(`/groups/${G}/export`)).body; for (const [x, status, message] of [[{ ...file, version: 2 }, 400, /^file\.version/], [{ ...file, expenses: [...file.expenses, ...file.expenses] }, 422, /«Cena» está repetido/], ['texto', 400, /^file/]] as const) { const r = await ana.post('/groups/import', { id: H, file: x }); assert.equal(r.status, status, r.raw); assert.match(r.body.error, message); } assert.equal((await ana.get('/groups')).body.groups.length, 1);
   await order({ id: 'e1', type: 'expense.edit', expense: 'cena', changes: { title: 'A' } }); await order({ id: 'e2', type: 'expense.edit', expense: 'cena', changes: { title: 'B' } });
   const r = await order({ id: 'u', type: 'change.undo', change: 'e1' }); assert.equal(r.status, 409); assert.deepEqual(r.body.clashes, [{ path: ['title'], expected: 'A', current: 'B' }]); assert.equal(s.errors.length, 0);
 });
@@ -81,4 +86,13 @@ test('medición de uso: se guarda sin saber de quién es, y lo que no está en l
   assert.deepEqual((await send(nobody, [trip(2), trip(3, { type: 'enter', result: 'abandoned', steps: [{ c: 'password', a: 'error', t: 9, n: 2 }] })])).body, { stored: 1 }, 'sin haber entrado, solo cómo se intenta entrar');
   for (const x of [{ amount: 1800 }, { steps: [{ c: 'Vino', a: 'tap', t: 1, n: 1 }] }, { member: 'luis' }]) assert.equal((await s.client().post('/api/v1/usage', { trips: [trip(4, x)], sequels: [] })).status, 400); assert.equal((await s.log.trips('0')).length, 2);
   await s.ana.patch('/me', { prefs: { usage: false } }); assert.deepEqual((await send(s.ana, [trip(5)])).body, { stored: 0 }); const all = JSON.stringify(s.db.all('SELECT * FROM usage')); for (const x of ['luis', 'Luis', G, 'Piso']) assert.ok(!all.includes(x), x);
+});
+test('un fichero grande solo se lee si lo envía alguien con cuenta', async (t) => {
+  const s = await scene(t), luis = await s.guest('luis'), file = (await s.ana.get(`/groups/${G}/export`)).body, note = 'ñ'.repeat(500), item = { id: 'l', name: '', amount: 100, shares: [] }; file.expenses = Array.from({ length: 600 }, (_, i) => ({ ...CENA.expense, id: `g${i}`, kind: 'expense', note, items: [item], extras: [], deleted: false, weights: [], createdAt: 1, seq: i + 1 }));
+  for (const c of [s.browser(), luis]) assert.equal((await c.post('/groups/import', { id: H, file })).status, 401); const r = await s.ana.post('/groups/import', { id: H, file }); assert.equal(r.status, 201, r.raw); const g = (await s.ana.get(`/groups/${H}`)).body; assert.equal(g.expenses.length, 600); assert.equal(g.group.seq, 600);
+  assert.equal((await s.client().post('/api/v1/groups/import', { id: H, file }, { origin: 'https://otra.example' })).status, 403); assert.equal((await s.ana.post(`/groups/${G}/commands`, { ...CENA, relleno: 'a'.repeat(300_000) })).status, 413, 'en lo demás, el límite de siempre');
+});
+test('pasado el plazo no queda ni rastro del grupo en el disco', async (t) => {
+  const s = await scene(t); await s.ana.post(`/groups/${G}/commands`, { ...CENA, expense: { ...CENA.expense, title: 'Rastro-inconfundible' } }); const db = s.db, files = () => fs.readdirSync(s.dir).filter((f) => f.startsWith('ogacount.db')).map((f) => fs.readFileSync(path.join(s.dir, f)).includes('Rastro-inconfundible')); assert.ok(files().includes(true));
+  await s.ana.del(`/groups/${G}`); assert.equal(await s.access.purgeGroups(), 0); db.run('UPDATE gates SET deleted_at = ?', Date.now() - 31 * 864e5); assert.equal(await s.access.purgeGroups(), 1); db.flush(); assert.ok(!files().includes(true)); for (const x of ['groups', 'expenses', 'changes', 'gates', 'grants']) assert.equal(db.all(`SELECT * FROM ${x}`).length, 0, x);
 });

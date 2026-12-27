@@ -24,9 +24,16 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.
 
 ## Historial
-- Cada cambio guarda quién lo hizo, con qué nombre y si tenía cuenta, y los valores de antes y de después. Nada se borra de verdad.
+- Cada cambio guarda quién lo hizo, con qué nombre y si tenía cuenta, y los valores de antes y de después. Un gasto borrado se conserva, para poder recuperarlo.
 - Las frases que explican un cambio se escriben en `core`: otra aplicación puede usar las mismas.
 - «Desde tu última visita» se recuerda en cada dispositivo, sin enviarlo al servidor.
+
+## Copias y borrado
+- **Un fichero importado no se da por bueno:** pasa por las mismas reglas que lo que se apunta a mano. El historial se recorre hacia atrás y se conserva hasta donde cuadra.
+- **La copia no identifica a nadie de más:** lleva los nombres del grupo, pero no el enlace, la contraseña ni qué cuenta hizo cada cambio.
+- **Hoja de cálculo:** punto y coma, coma decimal y tildes correctas en un Excel en español. Un nombre que empieza por «=» se queda en texto y no se ejecuta.
+- **Borrar de verdad:** a los 30 días se elimina el grupo con todo lo suyo, sin dejar restos en el fichero de la base. Lo comprueba un test.
+- **Excepción:** antes de cada cambio de estructura de la base se guarda una copia, y se conservan las cinco últimas. Un grupo borrado puede seguir en ellas hasta que se renueven.
 
 ## En vivo
 - El servidor avisa por una conexión abierta (SSE) de que el grupo va por el cambio número tal. El aviso no lleva datos: la aplicación pide solo lo que le falta, por la vía normal.

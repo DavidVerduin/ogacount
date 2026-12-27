@@ -13,7 +13,7 @@ export type Db = ReturnType<typeof openDb>;
 export function openDb(file: string, { backups = 5, migrations = MIGRATIONS } = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const raw = new DatabaseSync(file);
-  raw.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  raw.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
   if (file !== ':memory:') raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
   const cache = new Map<string, StatementSync>();
   const stmt = (sql: string) => { let s = cache.get(sql); if (!s) cache.set(sql, (s = raw.prepare(sql))); return s; };
@@ -32,6 +32,8 @@ export function openDb(file: string, { backups = 5, migrations = MIGRATIONS } = 
       queue = next.catch(() => {});
       return next;
     },
+    /** Vacía el diario de escritura, que puede conservar páginas de lo ya borrado. */
+    flush: () => raw.exec('PRAGMA wal_checkpoint(TRUNCATE)'),
     close: () => raw.close(),
   };
   raw.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');

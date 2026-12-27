@@ -1,23 +1,26 @@
 /** Casos de uso de un grupo. Son la única entrada: la API web, un bot o una importación pasan por aquí. */
 import { balances, settle, statement } from '../domain/balance.ts';
 import { checkExpense } from '../domain/expense.ts';
-import { checkGroup, type Group } from '../domain/group.ts';
+import { checkGroup, checkOpen, type Group } from '../domain/group.ts';
 import { diff, revert, type Edit } from '../domain/patch.ts';
 import { rule } from '../domain/rule.ts';
 import { applyToExpense, applyToGroup, createExpense } from './apply.ts';
+import { pack, type Backup } from './backup.ts';
+import * as shape from './contract.ts';
 import type { Command, CommandOf, NewGroup, Result } from './contract.ts';
 import { ConflictError, found } from './errors.ts';
 import type { Actor, Change, Clock, ExpenseRecord, Publisher, Store, Tx } from './ports.ts';
 
 const NO_GROUP = 'Ese grupo no existe', NO_EXPENSE = 'Ese gasto no existe';
 /** Lo que el historial compara. Lo demás (número de cambio, fecha de alta…) no lo decide nadie. */
-const groupContent = ({ name, members }: Group) => ({ name, members });
-const expenseContent = ({ kind, title, date, note, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, payers, items, extras, deleted });
-const BLANK = { kind: 'expense', title: '', date: '', note: '', payers: [], items: [], extras: [], deleted: true };
+export const groupContent = ({ name, archived, members }: Group) => ({ name, archived, members });
+export const expenseContent = ({ kind, title, date, note, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, payers, items, extras, deleted });
+/** Un gasto antes de existir. */
+export const BLANK = { kind: 'expense', title: '', date: '', note: '', payers: [], items: [], extras: [], deleted: true };
 
 /** Un grupo nuevo, ya comprobado. Lo guarda quien lo crea, junto con su contraseña. */
 export function buildGroup(input: Omit<NewGroup, 'me'>, at: number): Group {
-  const group: Group = { id: input.id, name: input.name, currency: input.currency ?? 'EUR', createdAt: at, seq: 0, members: input.members.map((m) => ({ id: m.id, name: m.name, weight: m.weight ?? 1, active: true })) };
+  const group: Group = { id: input.id, name: input.name, currency: input.currency ?? 'EUR', createdAt: at, seq: 0, archived: false, members: input.members.map((m) => ({ id: m.id, name: m.name, weight: m.weight ?? 1, active: true })) };
   checkGroup(group);
   return group;
 }
@@ -59,14 +62,14 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
       checkGroup(next);
       const ids = new Set(next.members.map((m) => m.id)), used = (e: ExpenseRecord) => [...e.payers, ...e.items.flatMap((i) => i.shares), ...e.extras.flatMap((x) => x.shares ?? [])];
       if (next.members.length < group.members.length) rule((await tx.expenses(group.id)).every((e) => used(e).every((x) => ids.has(x.member))), 'Esa persona ya tiene gastos: puedes quitarla del grupo en los ajustes');
-      return { group: next, expense: null, edits: changed, undoes: target.id };
+      return { group: shape.group.parse(next, ''), expense: null, edits: changed, undoes: target.id };
     }
     const now = found(await tx.expense(group.id, target.expense), NO_EXPENSE);
     // Deshacer un alta es borrar el gasto, no vaciarlo: así se puede recuperar entero.
     const flip = target.edits.filter((e) => e.path[0] === 'deleted');
     rule(flip.length || !now.deleted, 'Ese gasto está borrado');
     const { state, changed } = back(expenseContent(now), flip.length ? flip : target.edits);
-    return { group, expense: checked({ ...now, ...state }, group), edits: changed, undoes: target.id };
+    return { group, expense: checked(shape.expense.parse({ ...now, ...state }, ''), group), edits: changed, undoes: target.id };
   }
 
   return {
@@ -81,7 +84,7 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
           if (done.type !== c.type) throw new ConflictError('Ese identificador ya se usó en otro cambio');
           return { change: done, group: before, expense: done.expense ? await tx.expense(id, done.expense) : null, fresh: false };
         }
-        const r = await decide(tx, before, c);
+        const r = await decide(tx, before, c); if (before.archived) checkOpen(r.group);
         if (!r.edits.length) return { change: null, group: before, expense: r.expense, fresh: false };
         const seq = before.seq + 1, group = { ...r.group, seq }, expense = r.expense && { ...r.expense, seq };
         const change: Change = { id: c.id, seq, at: clock.now(), actor, type: c.type, expense: expense?.id ?? null, title: expense?.title ?? group.name, edits: r.edits, undoes: r.undoes ?? null };
@@ -96,6 +99,8 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
       const limit = q.limit ?? 30, l = await tx.changes(id, { before: q.before, expense: q.expense, limit: limit + 1 });
       return { changes: l.slice(0, limit), more: l.length > limit };
     }),
+    /** Todo lo del grupo, para guardarlo o llevárselo. */
+    backup: (id: string): Promise<Backup> => store.atomic(async (tx) => pack({ group: found(await tx.group(id), NO_GROUP), expenses: await tx.expenses(id), changes: (await tx.changes(id, { limit: 1e9 })).reverse() }, clock.now())),
     balances: (id: string) => store.atomic(async (tx) => {
       const g = found(await tx.group(id), NO_GROUP), b = await balancesOf(tx, g);
       return { balances: [...b].map(([member, amount]) => ({ member, amount })), transfers: settle(b) };

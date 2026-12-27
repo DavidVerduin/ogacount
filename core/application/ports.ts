@@ -35,8 +35,8 @@ export interface User { id: string; username: string; displayName: string; passw
 export interface Session { id: string; digest: string; user: string | null; expiresAt: number; }
 /** Permiso para un grupo. `subject` es una cuenta (`u:…`) o la sesión de un invitado (`s:…`). Con `open` a falso hay que volver a poner la contraseña, pero se recuerda quién era. */
 export interface Grant { subject: string; group: string; member: string | null; open: boolean; }
-/** La puerta de un grupo. La contraseña se guarda tal cual, porque hay que poder enseñarla para invitar: es aleatoria y solo protege datos que están en esta misma base. */
-export interface Gate { group: string; owner: string; password: string; }
+/** La puerta de un grupo. La contraseña se guarda tal cual, porque hay que poder enseñarla para invitar: es aleatoria y solo protege datos que están en esta misma base. `deletedAt`: cuándo lo borró quien lo creó; hasta que pase el plazo se puede recuperar. */
+export interface Gate { group: string; owner: string; password: string; deletedAt: number | null; }
 
 /** Lo que se puede hacer dentro de una operación. Lo que devuelve son copias: modificarlas no guarda nada. */
 export interface Tx {
@@ -70,6 +70,10 @@ export interface Tx {
   deleteGrant(subject: string, group: string): Promise<void>;
   gate(group: string): Promise<Gate | null>;
   saveGate(g: Gate): Promise<void>;
+  /** Grupos borrados antes de ese momento. */
+  gone(before: number): Promise<string[]>;
+  /** Borra de verdad el grupo y todo lo suyo. */
+  dropGroup(id: string): Promise<void>;
   setting(key: string): Promise<unknown>;
   saveSetting(key: string, value: unknown): Promise<void>;
 }

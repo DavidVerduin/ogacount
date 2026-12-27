@@ -30,3 +30,8 @@ test('una migración rota no deja nada a medias y solo se guardan las últimas c
   for (const n of [2, 3, 4]) { f.add({ [`00${n}_b.sql`]: `CREATE TABLE t${n} (x TEXT);` }); const db = openDb(f.file, { ...f, backups: 2 }); assert.equal(db.all("SELECT name FROM sqlite_master WHERE name='b'").length, 0); db.close(); }
   assert.equal(fs.readdirSync(f.copies).length, 2);
 });
+test('los grupos de antes siguen abiertos y sin borrar', (t) => {
+  const real = path.resolve(import.meta.dirname, '../migrations'), f = folder(t, Object.fromEntries(fs.readdirSync(real).filter((x) => x < '006').map((x) => [x, fs.readFileSync(path.join(real, x), 'utf8')])));
+  let db = openDb(f.file, f); db.run('INSERT INTO groups VALUES (?,?)', 'g', '{"id":"g","name":"Piso ñ"}'); db.run("INSERT INTO users (id, username, display_name, password_hash, role, disabled, created_at) VALUES ('1','a','A','x','user',0,1)"); db.run('INSERT INTO gates VALUES (?,?,?)', 'g', '1', 'clave'); db.close();
+  db = openDb(f.file, { migrations: real }); assert.deepEqual(JSON.parse(db.get('SELECT data FROM groups')!['data'] as string), { id: 'g', name: 'Piso ñ', archived: false }); assert.deepEqual({ ...db.get('SELECT * FROM gates') }, { group_id: 'g', owner: '1', password: 'clave', deleted_at: null }); db.close();
+});

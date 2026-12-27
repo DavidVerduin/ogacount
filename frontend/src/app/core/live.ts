@@ -47,7 +47,7 @@ export class Live {
     this.stop(); const target = this.target(), group = target.split('|')[0]!;
     this.timer = window.setTimeout(async () => {
       const e = await this.data.catchUp(group).catch((x) => x); if (this.target() !== target || this.source) return;
-      if (e instanceof ApiError && e.status === 401) location.assign(`/g/${group}?volver=${encodeURIComponent(this.url())}`); // ya no está dentro: a la puerta
+      if (e instanceof ApiError && (e.status === 401 || e.status === 404)) location.assign(`/g/${group}?volver=${encodeURIComponent(this.url())}`); // ya no está dentro, o el grupo se ha borrado: a la puerta
       else this.connect();
     }, Math.min(30_000, 500 * 2 ** this.tries++));
   }
