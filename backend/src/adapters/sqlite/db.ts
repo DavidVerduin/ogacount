@@ -1,0 +1,59 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
+
+const MIGRATIONS = path.resolve(import.meta.dirname, '../../../migrations');
+export type Row = Record<string, any>;
+export type Db = ReturnType<typeof openDb>;
+
+/**
+ * Abre la base y aplica las migraciones pendientes, cada una en su transacción.
+ * Si ya había datos, antes guarda una copia: Watchtower actualiza de madrugada, sin nadie delante.
+ */
+export function openDb(file: string, { backups = 5, migrations = MIGRATIONS } = {}) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const raw = new DatabaseSync(file);
+  raw.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  if (file !== ':memory:') raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+  const cache = new Map<string, StatementSync>();
+  const stmt = (sql: string) => { let s = cache.get(sql); if (!s) cache.set(sql, (s = raw.prepare(sql))); return s; };
+  let queue: Promise<unknown> = Promise.resolve();
+  const db = {
+    raw,
+    get: (sql: string, ...a: SQLInputValue[]) => stmt(sql).get(...a) as Row | undefined,
+    all: (sql: string, ...a: SQLInputValue[]) => stmt(sql).all(...a) as Row[],
+    run: (sql: string, ...a: SQLInputValue[]) => stmt(sql).run(...a),
+    /** Transacción. node:sqlite comparte una única conexión: se atienden de una en una, en orden de llegada. */
+    tx<T>(fn: () => Promise<T> | T): Promise<T> {
+      const next = queue.then(async () => {
+        raw.exec('BEGIN IMMEDIATE');
+        try { const r = await fn(); raw.exec('COMMIT'); return r; } catch (e) { raw.exec('ROLLBACK'); throw e; }
+      });
+      queue = next.catch(() => {});
+      return next;
+    },
+    close: () => raw.close(),
+  };
+  raw.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  const done = new Set(db.all('SELECT version FROM schema_migrations').map((r) => r['version']));
+  const pending = fs.readdirSync(migrations).filter((x) => /^\d{3}_.+\.sql$/.test(x) && !done.has(x)).sort();
+  if (pending.length && done.size && file !== ':memory:') backup(raw, file, pending[0]!, backups);
+  for (const f of pending) {
+    raw.exec('BEGIN IMMEDIATE');
+    try {
+      raw.exec(fs.readFileSync(path.join(migrations, f), 'utf8'));
+      db.run('INSERT INTO schema_migrations VALUES (?,?)', f, new Date().toISOString());
+      raw.exec('COMMIT');
+    } catch (e) { raw.exec('ROLLBACK'); raw.close(); throw e; }
+  }
+  return db;
+}
+
+/** Copia coherente aunque haya WAL. Conserva las `keep` más recientes. */
+function backup(raw: DatabaseSync, file: string, next: string, keep: number) {
+  const dir = path.join(path.dirname(file), 'backups');
+  fs.mkdirSync(dir, { recursive: true });
+  const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-antes-de-${next.slice(0, 3)}.db`;
+  raw.exec(`VACUUM INTO '${path.join(dir, name).replaceAll("'", "''")}'`);
+  for (const old of fs.readdirSync(dir).filter((x) => x.endsWith('.db')).sort().reverse().slice(keep)) fs.rmSync(path.join(dir, old));
+}
