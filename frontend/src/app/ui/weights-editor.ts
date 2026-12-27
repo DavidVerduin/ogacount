@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, outp
 import type { Member } from '@core/domain/group';
 import { money } from '@core/domain/money';
 import { allocate, everyone, portion } from '@core/domain/split';
+import { Overwrite } from './overwrite';
 
 type Mode = 'igual' | 'porcentaje' | 'partes';
 const FULL = 10_000; // los porcentajes se guardan en centésimas: 33,33 % es 3333
@@ -10,10 +11,10 @@ const guess = (l: readonly Member[]): Mode => (l.every((m) => m.weight === l[0]!
 
 /** Coeficientes del grupo, como porcentaje o como partes. Enseña al momento cómo quedarían 100. */
 @Component({
-  selector: 'ui-weights', changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'ui-weights', imports: [Overwrite], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<form (submit)="$event.preventDefault(); send()">
     <fieldset><legend class="sr">Cómo se reparte</legend>@for (m of modes; track m[0]) { <label class="opt"><input type="radio" name="modo" [value]="m[0]" [checked]="mode() === m[0]" (change)="change(m[0])">{{ m[1] }}</label> }</fieldset>
-    @if (mode() !== 'igual') { <ul>@for (p of people(); track p.id) { <li><label><span class="grow">{{ p.name }}</span><input class="input num" [value]="values()[p.id]" (input)="type(p.id, $any($event.target).value)" (focus)="$any($event.target).select()" [attr.inputmode]="mode() === 'partes' ? 'numeric' : 'decimal'" autocomplete="off" maxlength="6">@if (mode() === 'porcentaje') { <span aria-hidden="true">%</span><span class="sr">por ciento</span> }</label></li> }</ul> }
+    @if (mode() !== 'igual') { <ul>@for (p of people(); track p.id) { <li><label><span class="grow">{{ p.name }}</span><input class="input num" [value]="values()[p.id]" (input)="type(p.id, $any($event.target).value)" uiOverwrite [attr.inputmode]="mode() === 'partes' ? 'numeric' : 'decimal'" autocomplete="off" maxlength="6">@if (mode() === 'porcentaje') { <span aria-hidden="true">%</span><span class="sr">por ciento</span> }</label></li> }</ul> }
     <div class="example" aria-live="polite">@if (error(); as e) { <p class="error">{{ e }}</p> } @else { <p class="small muted">Un gasto de {{ hundred() }} quedaría así:</p><p class="res">@for (r of preview(); track r.name) { <span>{{ r.name }} <b class="num">{{ r.amount }}</b></span> }</p> }</div>
     <p class="small muted">Se aplica a los gastos nuevos. Los que ya están apuntados no cambian.</p><button class="btn primary" [disabled]="!!error() || !changed()">Guardar reparto</button></form>`,
   styles: `form{display:grid;gap:.9rem} fieldset{border:0;padding:0;min-width:0;display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr))} .opt{display:flex;align-items:center;gap:.6rem;min-height:48px;padding:.4rem .8rem;border:1px solid var(--line);border-radius:12px;font-weight:600} .opt:has(:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)} .opt input{width:20px;height:20px;accent-color:var(--accent);flex:none}

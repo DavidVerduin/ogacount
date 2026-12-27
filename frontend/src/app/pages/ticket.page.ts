@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { breakdown, extraName, isTicket, type Extra, type Item } from '@core/domain/expense';
 import { joinWeight, weightsFor } from '@core/domain/group';
@@ -12,6 +12,7 @@ import { Here } from '../core/here';
 import { Live } from '../core/live';
 import { copy, share } from '../core/share';
 import { Toast } from '../core/toast';
+import { IDLE, Usage, type Track } from '../core/usage';
 import { dayName } from '../core/when';
 import { ExtraEditor } from '../ui/extra-editor';
 import { Icon } from '../ui/icon';
@@ -34,7 +35,7 @@ import { Dock } from '../ui/dock';
       <form class="panel" (submit)="$event.preventDefault(); add()" aria-label="Añadir una línea"><div class="new"><input #what class="input" [value]="name()" (input)="name.set($any($event.target).value)" (keydown.enter)="next($event)" (paste)="pasted($event)" maxlength="120" placeholder="3 cañas" aria-label="Qué es" autocomplete="off" enterkeyhint="next"><input #price class="input num" [value]="amount()" (input)="amount.set($any($event.target).value)" maxlength="12" placeholder="7,50" aria-label="Importe de la línea" inputmode="decimal" autocomplete="off" enterkeyhint="done"><button class="btn primary icon" aria-label="Añadir línea"><ui-icon name="plus"/></button></div>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }@if (lack() > 0 && e.items.length) { <button class="btn ghost" type="button" (click)="rest()">Añadir lo que falta: {{ cash(lack()) }}</button> }</form>
       <div class="acts"><button class="btn" type="button" (click)="paste('')">Pegar ticket</button><button class="btn" type="button" (click)="openExtra(null)">Propina o descuento</button>@if (e.items.length) { <button class="btn ghost" type="button" (click)="simplify()">Dejarlo en un solo importe</button> }<a class="btn ghost" [routerLink]="['/g', group(), 'historial']" [queryParams]="{ gasto: e.id }">Ver historial</a></div></main>
-    <footer uiDock><div><output aria-live="polite">Te tocan <b class="num">{{ mine() }}</b></output><button class="btn" type="button" (click)="totals.open()">Ver a todos</button></div></footer>
+    <footer uiDock><div><output aria-live="polite">Te tocan <b class="num">{{ mine() }}</b></output><button class="btn" type="button" (click)="trip.tap('totals'); totals.open()">Ver a todos</button></div></footer>
     <ui-sheet #totals heading="Lo de cada uno"><ui-totals [expense]="e" [result]="result()" [members]="members()" [me]="me()" [currency]="currency()"/></ui-sheet>
     <ui-sheet #sheet [heading]="line()?.name ?? ''" (closed)="line.set(null)">@if (line(); as i) { <ui-line [item]="i" [expense]="e.id" [members]="people()" [weights]="weights()" [currency]="currency()" (orders)="sheet.close(); send($event)" (cutting)="sheet.close(); data.say($event, 'Separado en unidades')" (removing)="sheet.close(); data.say($event, 'Línea borrada')"/> }</ui-sheet>
     <ui-sheet #more heading="Propina, impuesto o descuento" (closed)="extraOpen.set(false)">@if (extraOpen()) { <ui-extra [extra]="extra()" [base]="base()" [weights]="weights()" [currency]="currency()" (saved)="more.close(); data.tap({ type: 'extra.set', expense: e.id, extra: $event })" (removed)="more.close(); data.say({ type: 'extra.remove', expense: e.id, extra: $event }, 'Quitado')"/> }</ui-sheet>
@@ -44,7 +45,8 @@ import { Dock } from '../ui/dock';
     .new{display:flex;flex-wrap:wrap;gap:.6rem} .new .input{flex:3 1 8rem;width:auto;min-width:0} .new .num{flex:1 1 5rem;text-align:right} .new .btn{color:var(--accent-ink)} .acts{display:flex;flex-wrap:wrap;gap:.6rem} .acts .btn{flex:1 1 auto}
     footer{position:fixed;inset:auto 0 0;background:var(--surface);border-top:1px solid var(--line);padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom))} footer div{max-width:688px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem 1rem} footer output{font-size:1.1rem} footer b{font-size:1.35rem}`,
 })
-export class TicketPage {
+export class TicketPage implements OnInit {
+  private readonly usage = inject(Usage); trip: Track<'ticket'> = IDLE;
   readonly data = inject(Data); readonly live = inject(Live); private readonly here = inject(Here); private readonly router = inject(Router); private readonly toast = inject(Toast);
   readonly group = input.required<string>(); readonly expense = input.required<string>();
   private readonly what = viewChild<ElementRef<HTMLInputElement>>('what'); private readonly price = viewChild<ElementRef<HTMLInputElement>>('price'); private readonly sheet = viewChild<Sheet>('sheet'); private readonly more = viewChild<Sheet>('more'); private readonly bulk = viewChild<Sheet>('bulk');
@@ -61,7 +63,9 @@ export class TicketPage {
   readonly rows = computed(() => { const b = this.result(), me = this.me() ?? ''; return this.ticket()!.items.map((item) => { const p = b.items.get(item.id)!, mine = p.shares.has(me); return { item, mine, amount: this.cash(item.amount), part: mine && item.shares.length > 1 ? `tú ${this.cash(p.shares.get(me)!)}` : '', people: this.names(item) + (item.shares.length && p.unassigned ? ` · ${this.cash(p.unassigned)} sin asignar` : '') }; }); });
   readonly extras = computed(() => { const b = this.result(), me = this.me() ?? ''; return this.ticket()!.extras.map((extra) => { const v = b.extras.get(extra.id)!.shares.get(me); return { extra, name: extraName(extra.kind), amount: this.cash(extra.kind === 'discount' ? -extra.amount : extra.amount), how: extra.shares ? 'entre todos' : 'según lo que toma cada uno', part: v ? `tú ${this.cash(v)}` : '' }; }); });
   readonly line = signal<Item | null>(null); readonly extra = signal<Extra | null>(null); readonly extraOpen = signal(false); readonly clip = signal(''); readonly name = signal(''); readonly amount = signal(''); readonly error = signal('');
-  constructor() { effect(() => { if (this.ticket()) return; const e = this.data.expense(this.expense()); untracked(() => { if (e?.deleted) this.toast.show(`«${e.title}» está borrado`); void this.router.navigate(e && !e.deleted ? ['/g', this.group(), 'gasto', e.id] : ['/g', this.group()], { replaceUrl: true }); }); }); }
+  constructor() { inject(DestroyRef).onDestroy(() => this.trip.end()); effect(() => { if (this.ticket()) return; const e = this.data.expense(this.expense()); untracked(() => { if (e?.deleted) this.toast.show(`«${e.title}» está borrado`); void this.router.navigate(e && !e.deleted ? ['/g', this.group(), 'gasto', e.id] : ['/g', this.group()], { replaceUrl: true }); }); }); }
+
+  ngOnInit() { if (this.ticket()) this.trip = this.usage.start('ticket', (touched) => (!touched ? 'looked' : !this.ticket() || (this.ticket()!.items.length && !this.gaps().length) ? 'settled' : 'pending')); }
 
   /** «tú y Luis», «Todos», «Ana, tú y 3 más». Con importe fijo, se dice. */
   private names(i: Item): string {
@@ -71,20 +75,21 @@ export class TicketPage {
     return l.length === 1 ? l[0]! : `${head.join(', ')} y ${l.length > 4 ? `${l.length - 3} más` : l.at(-1)}`;
   }
   toggle(i: Item) {
-    const member = this.me()!, s = i.shares.find((x) => x.member === member), at = { expense: this.expense(), item: i.id, member }; if (!s) return this.data.tap({ type: 'item.join', ...at });
+    const member = this.me()!, s = i.shares.find((x) => x.member === member), at = { expense: this.expense(), item: i.id, member }; this.trip.tap(s ? 'leave' : 'join'); if (!s) return this.data.tap({ type: 'item.join', ...at });
     // Si tenía algo puesto a mano, quitarse lo pierde: se ofrece deshacer.
     const order: LiveOrder = { type: 'item.leave', ...at }; return s.mode === 'fixed' || s.value !== joinWeight(this.weights(), member) ? this.data.say(order, `Ya no estás en ${i.name}`) : this.data.tap(order);
   }
-  open(i: Item) { this.line.set(i); this.sheet()!.open(); }
-  openExtra(x: Extra | null) { this.extra.set(x); this.extraOpen.set(true); this.more()!.open(); }
-  paste(text: string) { this.clip.set(text); this.bulk()!.open(); }
+  open(i: Item) { this.trip.tap('options'); this.line.set(i); this.sheet()!.open(); }
+  openExtra(x: Extra | null) { this.trip.tap('extra'); this.extra.set(x); this.extraOpen.set(true); this.more()!.open(); }
+  paste(text: string) { this.trip.tap('paste'); this.clip.set(text); this.bulk()!.open(); }
   async send(l: LiveOrder[]) { await this.toast.try(() => Promise.all(l.map((o) => this.data.now(o)))); }
-  everyone(n: number) { return this.data.say({ type: 'expense.everyone', expense: this.expense() }, n === 1 ? 'Línea repartida entre todos' : `${n} líneas repartidas entre todos`); }
+  everyone(n: number) { this.trip.tap('everyone'); return this.data.say({ type: 'expense.everyone', expense: this.expense() }, n === 1 ? 'Línea repartida entre todos' : `${n} líneas repartidas entre todos`); }
   /** Intro en el nombre: si ya lleva el importe se añade; si no, pasa al importe. */
   next(e: Event) { if (!this.amount().trim() && parseLine(this.name())) return; e.preventDefault(); if (this.amount().trim()) this.add(); else this.price()!.nativeElement.focus(); }
   pasted(e: ClipboardEvent) { const t = e.clipboardData?.getData('text') ?? ''; if (!t.trim().includes('\n')) return; e.preventDefault(); this.paste(t.trim()); }
   add() {
-    const l = parseLine(this.amount().trim() ? `${this.name()} ${this.amount().trim().replace(/,$/, '')}` : this.name()); if (!l) { this.error.set('Escribe qué es y cuánto cuesta, como «3 cañas» y 7,50'); return; }
+    this.trip.tap('line');
+    const l = parseLine(this.amount().trim() ? `${this.name()} ${this.amount().trim().replace(/,$/, '')}` : this.name()); if (!l) { this.trip.error('line'); this.error.set('Escribe qué es y cuánto cuesta, como «3 cañas» y 7,50'); return; }
     const what = this.what()!.nativeElement; this.error.set(''); this.name.set(''); this.amount.set('');
     what.value = this.price()!.nativeElement.value = ''; what.focus(); // ya mismo: quien escribe rápido empieza la siguiente antes de que se redibuje
     void this.data.tap({ type: 'item.add', expense: this.expense(), items: [this.fresh(l)] });
@@ -92,9 +97,10 @@ export class TicketPage {
   private fresh(l: ParsedLine) { return { id: newId(), name: lineName(l), amount: l.amount, shares: [] }; }
   addAll(l: ParsedLine[]) { return this.data.say({ type: 'item.add', expense: this.expense(), items: l.map((x) => this.fresh(x)) }, l.length === 1 ? 'Línea añadida' : `${l.length} líneas añadidas`); }
   rest() { this.amount.set(plain(this.lack())); this.name.set('Resto'); this.add(); }
-  simplify() { return this.data.say({ type: 'expense.simplify', expense: this.expense(), item: newId() }, 'Ahora es un solo importe'); }
+  simplify() { this.trip.tap('simplify'); return this.data.say({ type: 'expense.simplify', expense: this.expense(), item: newId() }, 'Ahora es un solo importe'); }
   /** Quien lo recibe llega a este ticket: contraseña, quién es y a tocar. */
   async invite() {
+    this.trip.tap('share');
     await this.toast.try(async () => {
       const { password } = await get<{ password: string }>(`/groups/${this.group()}/invitation`), text = `Apúntate a lo tuyo en «${this.ticket()!.title}»:\n${location.origin}/g/${this.group()}/ticket/${this.expense()}\nContraseña: ${password}`;
       if (typeof navigator.share === 'function') await share(text); else { await copy(text); this.toast.show('Mensaje copiado: pégalo donde quieras'); }

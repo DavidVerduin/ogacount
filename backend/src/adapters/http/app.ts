@@ -6,6 +6,7 @@ import { AccessError, ConflictError, ForbiddenError, NotFoundError, TooManyError
 import type { Groups } from '../../../../core/application/groups.ts';
 import type { Live } from '../../../../core/application/live.ts';
 import { ShapeError } from '../../../../core/application/shape.ts';
+import type { UsageControl } from '../../../../core/application/usage.ts';
 import { RuleError } from '../../../../core/domain/rule.ts';
 import type { Config } from '../../config.ts';
 import { fail } from './errors.ts';
@@ -30,10 +31,10 @@ export function sameOrigin(req: Pick<Request, 'headers'>): boolean {
 const STATUS = [[ShapeError, 400], [AccessError, 401], [ForbiddenError, 403], [NotFoundError, 404], [ConflictError, 409], [RuleError, 422], [TooManyError, 429]] as const;
 const statusOf = (e: any): number => STATUS.find(([type]) => e instanceof type)?.[1] ?? (e.status || e.statusCode || 500);
 
-export interface AppDeps { config: Config; groups: Groups; live: Live; access: AccessControl; healthy: () => void; log?: Pick<Console, 'error'>; pingMs?: number; }
+export interface AppDeps { config: Config; groups: Groups; live: Live; access: AccessControl; usage: UsageControl; healthy: () => void; log?: Pick<Console, 'error'>; pingMs?: number; }
 
 /** Adaptador de entrada: traduce HTTP a casos de uso. No contiene reglas de negocio. */
-export function createApp({ config, groups, live, access, healthy, log = console, pingMs }: AppDeps) {
+export function createApp({ config, groups, live, access, usage, healthy, log = console, pingMs }: AppDeps) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -50,7 +51,7 @@ export function createApp({ config, groups, live, access, healthy, log = console
   app.use(express.json({ limit: '256kb' }));
   app.use((req, _res, next) => { if (!req.body || typeof req.body !== 'object') req.body = {}; next(); });
 
-  const api = express.Router(), table = routes({ groups, live, access, version: VERSION, healthy, describe: () => openapi(table, VERSION) });
+  const api = express.Router(), table = routes({ groups, live, access, usage, version: VERSION, healthy, describe: () => openapi(table, VERSION) });
   mount(api, table, access, POLICY.sessionMs, pingMs);
   app.use('/api/v1', api);
   app.use('/api', () => fail(404, 'No existe'));

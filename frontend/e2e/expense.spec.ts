@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { bigText, errorsOf, fits, shot } from './helpers';
+import { bigText, errorsOf, fits, retype, shot } from './helpers';
 import { call, newGroup, uid } from './scene';
 
 type G = { id: string; url: string };
@@ -52,4 +52,9 @@ test('con teclado físico y con el texto al doble', async ({ page }, info) => {
   const g = await newGroup(page); await open(page, g); await page.keyboard.type('10/4'); await expect(amount(page)).toContainText('2,50'); await page.keyboard.press('Delete'); await page.keyboard.type('3.5'); await page.keyboard.press('Backspace'); await page.keyboard.press('Enter'); await expect(title(page)).toBeFocused(); await page.keyboard.type('3 cafés'); await expect(amount(page), 'el nombre no toca el importe').toHaveText(/^\s*3,\s*€/);
   await page.getByRole('button', { name: /Cómo se reparte/ }).click(); await page.keyboard.press('Escape'); await expect(page.getByRole('heading', { name: '¿Entre quién?' })).toBeHidden(); await bigText(page); await fits(page, 'gasto al 200 %'); for (const b of [/Quién ha pagado/, /Cómo se reparte/]) { await page.getByRole('button', { name: b }).click(); await fits(page, `${b} al 200 %`); expect(await page.locator('dialog[open]').evaluate((d) => d.scrollWidth - d.clientWidth), `${b} se sale`).toBeLessThanOrEqual(0); await page.keyboard.press('Escape'); }
   await save(page).click(); await expect(page.getByText('Gasto guardado')).toBeVisible(); await bigText(page); await fits(page, 'lista al 200 %'); void info;
+});
+test('tocar un importe y escribir sustituye lo que había; con otro toque se corrige una cifra', async ({ page }) => {
+  const g = await newGroup(page), row = (n: string) => page.getByLabel(`Importe de ${n}`), paid = (n: string) => page.getByLabel(`Lo que pagó ${n}`); await open(page, g); await digits(page, '30'); await page.getByRole('button', { name: /Cómo se reparte/ }).click(); await expect(row('Luis')).toHaveValue('10,00');
+  await retype(row('Luis'), '12'); await expect(row('Luis')).toHaveValue('12'); await retype(row('Ana'), '8'); await expect(row('Ana')).toHaveValue('8'); await retype(row('Luis'), '5'); await expect(row('Luis')).toHaveValue('5'); await row('Luis').press('End'); await page.keyboard.type(',5'); await expect(row('Luis')).toHaveValue('5,5'); await row('Luis').click(); await page.keyboard.press('End'); await page.keyboard.type('0'); await expect(row('Luis'), 'ya dentro, el toque solo mueve el cursor').toHaveValue('5,50');
+  await page.getByRole('button', { name: 'Listo' }).click(); await page.getByRole('button', { name: /Quién ha pagado/ }).click(); await page.getByRole('button', { name: 'Han pagado varios' }).click(); await paid('Ana').fill('30'); await paid('Luis').fill('4'); await retype(paid('Ana'), '26'); await expect(paid('Ana')).toHaveValue('26');
 });

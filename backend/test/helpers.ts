@@ -7,9 +7,11 @@ import type { TestContext } from 'node:test';
 import { accessService } from '../../core/application/access.ts';
 import { groupService } from '../../core/application/groups.ts';
 import { liveService, type LiveEvent } from '../../core/application/live.ts';
+import { usageService } from '../../core/application/usage.ts';
 import { createApp } from '../src/adapters/http/app.ts';
 import { openDb } from '../src/adapters/sqlite/db.ts';
 import { sqliteStore } from '../src/adapters/sqlite/store.ts';
+import { sqliteUsage } from '../src/adapters/sqlite/usage.ts';
 import { randomIds, systemClock } from '../src/adapters/system/system.ts';
 import { nodeVault } from '../src/adapters/system/vault.ts';
 import { loadConfig } from '../src/config.ts';
@@ -20,8 +22,8 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
   const config = loadConfig({ DATA_DIR: dir, STATIC_DIR: '/nonexistent', ...env });
   const db = openDb(path.join(dir, 'ogacount.db')), errors: unknown[][] = [];
   const store = sqliteStore(db), clock = systemClock, access = accessService({ store, clock, ids: randomIds, vault: nodeVault });
-  const live = liveService(), groups = groupService({ store, clock, publisher: live });
-  const app = createApp({ config, groups, live, access, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), log: { error: (...a: unknown[]) => void errors.push(a) } }), server = http.createServer(app);
+  const live = liveService(), groups = groupService({ store, clock, publisher: live }), log = sqliteUsage(db), usage = usageService({ log, clock, perHour: config.usagePerHour });
+  const app = createApp({ config, groups, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), log: { error: (...a: unknown[]) => void errors.push(a) } }), server = http.createServer(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   t.after(() => { server.closeAllConnections(); server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -46,5 +48,5 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
     };
     return { jar, req, listen, get: (u: string, h?: Record<string, string>) => req('GET', u, undefined, h), post: (u: string, b: unknown = {}, h?: Record<string, string>) => req('POST', u, b, h), patch: (u: string, b: unknown, h?: Record<string, string>) => req('PATCH', u, b, h), del: (u: string) => req('DELETE', u) };
   };
-  return { app, access, live, base, db, dir, config, client, errors };
+  return { app, log, access, live, base, db, dir, config, client, errors };
 }

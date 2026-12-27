@@ -7,13 +7,14 @@ import type { Group } from '@core/domain/group';
 import type { Clash } from '@core/domain/patch';
 import { ApiError, get, newId, post, type LiveOrder, type Order } from './api';
 import { Toast } from './toast';
+import { Usage } from './usage';
 import { dayName } from './when';
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Datos del grupo abierto. Se piden una vez y después solo lo que haya cambiado. */
 @Injectable({ providedIn: 'root' })
 export class Data {
-  private readonly toast = inject(Toast);
+  private readonly toast = inject(Toast); private readonly usage = inject(Usage);
   readonly group = signal<Group | null>(null);
   /** Al deshacer algo que otra persona cambió después, lo que hay que decidir. */ readonly clash = signal<{ change: Change; clashes: readonly Clash[] } | null>(null);
   private readonly all = signal<ReadonlyMap<string, ExpenseRecord>>(new Map());
@@ -78,7 +79,7 @@ export class Data {
   /** Deshace un cambio. Si alguien tocó lo mismo después, no lo pisa: lo enseña para elegir. `force`: ya se ha elegido. */
   async undo(change: Change, force = false) {
     await this.toast.try(async () => {
-      try { await this.order({ type: 'change.undo', change: change.id, ...(force ? { force } : {}) }); this.toast.show('Deshecho'); }
+      try { await this.order({ type: 'change.undo', change: change.id, ...(force ? { force } : {}) }); this.usage.undone(change.id); this.toast.show('Deshecho'); }
       catch (e) { if (!(e instanceof ApiError) || !e.clashes.length) throw e; this.clash.set({ change, clashes: e.clashes }); }
     });
   }

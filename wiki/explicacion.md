@@ -62,6 +62,9 @@ En los ajustes del grupo (el engranaje): a partes iguales, por porcentaje o por 
 ## Colores
 En «Ajustes»: seis temas, o automático según el modo claro u oscuro del sistema. Con cuenta, el tema te sigue a todos tus dispositivos.
 
+## Medición de uso
+Para saber qué mejorar, la aplicación cuenta qué botones se tocan, cuánto se tarda y dónde se abandona. Nunca importes, nombres, notas ni quién eres, y no sale de este servidor. Se desactiva en «Ajustes», con cuenta o sin ella.
+
 ## Entrar en un grupo
 1. Abre el enlace que te han pasado y escribe la contraseña: cuatro palabras, sin preocuparte de mayúsculas, tildes o guiones.
 2. Di quién eres en la lista, o añádete.

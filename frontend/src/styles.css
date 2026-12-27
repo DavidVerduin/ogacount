@@ -22,5 +22,7 @@ button,input,select,textarea{font:inherit;color:inherit} button{cursor:pointer;t
 .check{display:flex;gap:.7rem;align-items:center;min-height:44px} .check input{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .muted{color:var(--muted)} .small{font-size:.88rem} .error{color:var(--out);font-weight:600} .grow{flex:1;min-width:0} .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .row{display:flex;gap:.7rem;align-items:center}
 .badge{font-size:.75rem;font-weight:600;background:var(--raised);border-radius:99px;padding:.1rem .55rem}
+/* Los avisos salen abajo, salvo donde abajo están los botones: al apuntar un gasto y con un panel abierto. */
+html:has(dialog[open],[data-toasts=top]) .toasts{inset:calc(.5rem + env(safe-area-inset-top)) auto auto 50%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

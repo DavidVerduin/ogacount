@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { balances, settle, type Transfer } from '@core/domain/balance';
 import { breakdown, isTicket } from '@core/domain/expense';
@@ -10,6 +10,7 @@ import { missing } from '../core/describe';
 import { Here } from '../core/here';
 import { copy, share } from '../core/share';
 import { Toast } from '../core/toast';
+import { IDLE, Usage, type Track } from '../core/usage';
 import { Icon } from '../ui/icon';
 import { PaymentForm, type Payment } from '../ui/payment';
 import { Sheet } from '../ui/sheet';
@@ -23,12 +24,13 @@ import { Topbar } from '../ui/topbar';
       @if (open().length) { <section class="panel"><h2>{{ open().length === 1 ? 'Un ticket a medias' : open().length + ' tickets a medias' }}</h2><p>Lo que falta por repartir cuenta, de momento, como de quien pagó.</p><ul>@for (e of open(); track e.id) { <li><a class="to" [routerLink]="['/g', g.id, 'ticket', e.id]"><span class="grow"><b>{{ e.title }}</b><span class="small miss">{{ e.missing }}</span></span><ui-icon name="next"/></a></li> }</ul></section> }
       <section class="panel" aria-live="polite">@if (transfers().length) { <h2>Para quedar en paz</h2><ul>@for (t of transfers(); track t.from + t.to) { <li><p class="grow">{{ t.text }} <b class="num">{{ t.cash }}</b></p><button class="btn" type="button" (click)="start(t)" [attr.aria-label]="'Marcar como pagado: ' + t.text + ' ' + t.cash">Marcar como pagado</button></li> }</ul>
         <button class="btn" type="button" (click)="send()"><ui-icon [name]="canShare ? 'share' : 'copy'"/>{{ canShare ? 'Enviar resumen' : 'Copiar resumen' }}</button> } @else { <h2>Estáis en paz</h2><p class="muted">Nadie debe nada a nadie.</p> }</section>
-      <section class="panel"><h2>Saldo de cada uno</h2><ul>@for (m of people(); track m.id) { <li><a class="to" [routerLink]="['/g', g.id, 'saldos', m.id]"><span class="grow">{{ m.name }}@if (m.id === me()) {&ngsp;<span class="badge">tú</span>}</span><ui-standing [amount]="m.amount" [currency]="g.currency" [self]="m.id === me()"/><ui-icon name="next"/></a></li> }</ul><p class="small muted">Toca a alguien para ver de qué gastos sale su saldo.</p></section>
+      <section class="panel"><h2>Saldo de cada uno</h2><ul>@for (m of people(); track m.id) { <li><a class="to" [routerLink]="['/g', g.id, 'saldos', m.id]" (click)="trip.tap('why')"><span class="grow">{{ m.name }}@if (m.id === me()) {&ngsp;<span class="badge">tú</span>}</span><ui-standing [amount]="m.amount" [currency]="g.currency" [self]="m.id === me()"/><ui-icon name="next"/></a></li> }</ul><p class="small muted">Toca a alguien para ver de qué gastos sale su saldo.</p></section>
       @if (g.members.length > 1) { <button class="btn" type="button" (click)="start({})">Apuntar otro pago</button> }</main>
     <ui-sheet #sheet [heading]="editing() ? 'Modificar pago' : 'Apuntar un pago'" (closed)="closed()">@if (form(); as f) { <ui-payment [members]="g.members" [start]="f" [old]="!!editing()" [currency]="g.currency" [pending]="pending()" [busy]="busy()" (saved)="save($event)" (removed)="remove()"/> }</ui-sheet> }`,
   styles: `ul{list-style:none;padding:0;display:grid} li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem;padding:.45rem 0;border-top:1px solid var(--line)} li:first-child{border:0} li p{flex:100 1 12rem;overflow-wrap:anywhere} li .btn{flex:1 1 auto} .to{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .8rem;min-height:48px;color:var(--text);text-decoration:none;overflow-wrap:anywhere} .to .grow{flex:1 1 7rem} .to ui-icon{color:var(--muted)} .miss{display:block;color:var(--warn);font-weight:600}`,
 })
-export class BalancesPage {
+export class BalancesPage implements OnInit {
+  private readonly usage = inject(Usage); trip: Track<'settle'> = IDLE; private paid = false;
   readonly data = inject(Data); private readonly here = inject(Here); private readonly toast = inject(Toast); private readonly router = inject(Router);
   readonly group = input.required<string>(); /** Pago que se quiere modificar. */ readonly pago = input<string>(); private readonly sheet = viewChild<Sheet>('sheet');
   readonly form = signal<Partial<Payment> | null>(null); readonly editing = signal<ExpenseRecord | null>(null); readonly busy = signal(false); readonly canShare = typeof navigator.share === 'function';
@@ -42,20 +44,26 @@ export class BalancesPage {
   readonly pending = computed(() => { const skip = this.editing()?.id; return settle(balances(this.data.expenses().filter((e) => e.id !== skip), this.data.group()!.members.map((m) => m.id))); });
 
   constructor() {
-    afterNextRender(() => { const e = this.data.expense(this.pago() ?? ''); if (e?.kind !== 'transfer' || e.deleted) return; this.editing.set(e); this.start({ from: e.payers[0]!.member, to: e.items[0]!.shares[0]!.member, amount: e.items[0]!.amount, date: e.date }); });
+    inject(DestroyRef).onDestroy(() => this.trip.end());
+    afterNextRender(() => { const e = this.data.expense(this.pago() ?? ''); if (e?.kind !== 'transfer' || e.deleted) return; this.editing.set(e); this.show({ from: e.payers[0]!.member, to: e.items[0]!.shares[0]!.member, amount: e.items[0]!.amount, date: e.date }); });
   }
-  start(p: Partial<Payment>) { this.form.set('from' in p ? p : { ...p, ...(this.me() ? { from: this.me()! } : {}) }); this.sheet()!.open(); }
+  /** Modificar un pago que ya estaba no es liquidar: no se mide. */
+  ngOnInit() { if (!this.pago()) this.trip = this.usage.start('settle', () => (this.paid ? 'paid' : 'looked')); }
+  start(p: Partial<Payment>) { this.trip.tap('pay'); this.show(p); }
+  private show(p: Partial<Payment>) { this.form.set('from' in p ? p : { ...p, ...(this.me() ? { from: this.me()! } : {}) }); this.sheet()!.open(); }
   /** Al cerrar se olvida qué pago era: recargar no lo vuelve a abrir. */
   closed() { this.form.set(null); this.editing.set(null); if (this.pago()) void this.router.navigate(['/g', this.group(), 'saldos'], { replaceUrl: true }); }
   async save(p: Payment) {
     const o = this.editing(), item = o?.items[0], shares = [{ member: p.to, mode: 'weight' as const, value: 1 }], payers = [{ member: p.from, amount: null }];
-    if (!o) return this.go({ type: 'expense.create', expense: { id: newId(), kind: 'transfer', title: 'Pago', date: p.date, payers, items: [{ id: newId(), name: '', amount: p.amount, shares }] } }, 'Pago apuntado');
+    if (!o) { const id = newId(); this.trip.tap('save'); return this.go({ type: 'expense.create', expense: { id, kind: 'transfer', title: 'Pago', date: p.date, payers, items: [{ id: newId(), name: '', amount: p.amount, shares }] } }, 'Pago apuntado', id); }
     const line = { ...(p.amount !== item!.amount ? { amount: p.amount } : {}), ...(p.to !== item!.shares[0]!.member ? { shares } : {}) }, changes = { ...(p.date !== o.date ? { date: p.date } : {}), ...(p.from !== o.payers[0]!.member ? { payers } : {}), ...(Object.keys(line).length ? { items: [{ id: item!.id, ...line }] } : {}) };
     if (!Object.keys(changes).length) return this.sheet()!.close(); return this.go({ type: 'expense.edit', expense: o.id, changes }, 'Pago modificado');
   }
   remove() { return this.go({ type: 'expense.delete', expense: this.editing()!.id }, 'Pago borrado'); }
-  private async go(order: Order, text: string) { this.busy.set(true); try { if (await this.data.say(order, text)) this.sheet()?.close(); } finally { this.busy.set(false); } }
+  /** `fresh`: es un pago nuevo. */
+  private async go(order: Order, text: string, fresh = '') { this.busy.set(true); try { const r = await this.data.say(order, text); if (r) { if (fresh) { this.paid = true; this.trip.saved({ change: r.change?.id, expense: fresh }); } this.sheet()?.close(); } } finally { this.busy.set(false); } }
   async send() {
+    this.trip.tap('summary');
     const l = settle(this.balance()).map((t) => `· ${this.name(t.from)} debe ${this.cash(t.amount)} a ${this.name(t.to)}`), text = `Para quedar en paz en «${this.data.group()!.name}»:\n${l.join('\n')}\nDe dónde sale: ${location.origin}/g/${this.group()}/saldos`;
     if (this.canShare) await share(text); else await this.toast.try(() => copy(text), 'Resumen copiado');
   }

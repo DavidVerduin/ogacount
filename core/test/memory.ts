@@ -1,5 +1,6 @@
 /** Adaptador en memoria. Pasa la misma batería que SQLite: los tests del núcleo valen para el servidor real. */
-import type { Change, ExpenseRecord, Gate, Grant, Session, Store, Tx, User } from '../application/ports.ts';
+import type { Change, ExpenseRecord, Gate, Grant, Session, Store, StoredTrip, Tx, UsageLog, UsageTotal, User } from '../application/ports.ts';
+import { tapsOf } from '../application/usage.ts';
 import type { Group } from '../domain/group.ts';
 
 interface Data { groups: Record<string, Group>; expenses: Record<string, Record<string, ExpenseRecord>>; changes: Record<string, Change[]>; users: User[]; sessions: Session[]; grants: Grant[]; gates: Gate[]; settings: Record<string, unknown>; }
@@ -43,5 +44,25 @@ export function memoryStore(): Store {
       queue = next.catch(() => {});
       return next;
     },
+  };
+}
+
+export function memoryUsage(): UsageLog {
+  let kept: StoredTrip[] = []; const daily = new Map<string, UsageTotal>(), order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return {
+    count: async () => kept.length,
+    async save(trips, sequels) {
+      let n = 0;
+      for (const t of trips) { const old = kept.find((x) => x.id === t.id); if (old && (old.type !== t.type || old.ms >= t.ms)) continue; put(kept, { ...t, ...(old ? { day: old.day, theme: old.theme, device: old.device, version: old.version, online: old.online } : {}), after: old?.after ?? null } as StoredTrip, (x) => x.id); n++; }
+      for (const s of sequels) { const old = kept.find((x) => x.id === s.id); if (old && !old.after) { old.after = s.after; n++; } }
+      return n;
+    },
+    async fold(day) {
+      const out = kept.filter((t) => t.day < day); kept = kept.filter((t) => t.day >= day);
+      for (const t of out) { const k = [t.day, t.type, t.device, t.input, t.version, t.result].join(' '), x = daily.get(k) ?? { day: t.day, type: t.type, device: t.device, input: t.input, version: t.version, result: t.result, n: 0, ms: 0, taps: 0, fixed: 0 }; daily.set(k, { ...x, n: x.n + 1, ms: x.ms + t.ms, taps: x.taps + tapsOf(t), fixed: x.fixed + Number(!!t.after) }); }
+      return out.length;
+    },
+    trips: async (from) => copy(kept.filter((t) => t.day >= from).sort((a, b) => order(a.day + a.id, b.day + b.id))),
+    totals: async () => [...daily].sort(([a], [b]) => order(a, b)).map(([, v]) => ({ ...v })),
   };
 }

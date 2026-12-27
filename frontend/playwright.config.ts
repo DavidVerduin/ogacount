@@ -21,6 +21,6 @@ export default defineConfig({
   webServer: {
     command: 'rm -rf /tmp/ogacount-e2e && node --disable-warning=ExperimentalWarning ../backend/src/server.ts',
     url: `http://localhost:${PORT}/api/v1/health`, reuseExistingServer: false,
-    env: { PORT: String(PORT), DATA_DIR: '/tmp/ogacount-e2e', STATIC_DIR: 'dist/frontend/browser', ADMIN_PASSWORD: 'clave-de-pruebas', SIGNUPS_PER_HOUR: '1000' },
+    env: { PORT: String(PORT), DATA_DIR: '/tmp/ogacount-e2e', STATIC_DIR: 'dist/frontend/browser', ADMIN_PASSWORD: 'clave-de-pruebas', SIGNUPS_PER_HOUR: '1000', USAGE_PER_HOUR: '100000' },
   },
 });

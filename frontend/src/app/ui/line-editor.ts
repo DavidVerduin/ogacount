@@ -5,13 +5,14 @@ import { unitsOf } from '@core/domain/receipt';
 import { everyone, portion, type Share } from '@core/domain/split';
 import { plain, readAmount } from '../core/amount';
 import { newId, type LiveOrder } from '../core/api';
+import { Overwrite } from './overwrite';
 import { SharesEditor } from './shares-editor';
 
 const same = (a?: Share, b?: Share) => a?.mode === b?.mode && a?.value === b?.value;
 /** Todo lo de una línea: nombre, importe, quién se apunta y cómo, separar en unidades y borrar. */
 @Component({
-  selector: 'ui-line', imports: [SharesEditor], changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div class="two"><label class="field"><span>Nombre</span><input [value]="name()" (input)="name.set($any($event.target).value)" maxlength="80" autocomplete="off"></label><label class="field"><span>Importe</span><input class="num" [value]="amount()" (input)="amount.set($any($event.target).value)" (focus)="$any($event.target).select()" inputmode="decimal" autocomplete="off" maxlength="12"></label></div>
+  selector: 'ui-line', imports: [SharesEditor, Overwrite], changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<div class="two"><label class="field"><span>Nombre</span><input [value]="name()" (input)="name.set($any($event.target).value)" maxlength="80" autocomplete="off"></label><label class="field"><span>Importe</span><input class="num" [value]="amount()" (input)="amount.set($any($event.target).value)" uiOverwrite inputmode="decimal" autocomplete="off" maxlength="12"></label></div>
     <ui-shares [members]="members()" [weights]="weights()" [portion]="split()" [total]="cents() ?? 0" [currency]="currency()" [optional]="true" [(shares)]="shares"/>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     <button class="btn primary" type="button" (click)="save()">Listo</button>

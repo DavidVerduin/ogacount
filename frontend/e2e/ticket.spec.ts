@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { THEMES } from '../src/app/core/themes';
-import { a11y, bigText, errorsOf, fits, shot } from './helpers';
+import { a11y, bigText, errorsOf, fits, retype, shot } from './helpers';
 import { call, newGroup, stranger, uid } from './scene';
 
 type G = Awaited<ReturnType<typeof newGroup>>;
@@ -42,7 +42,7 @@ test('al añadir líneas muy seguidas, lo escrito no se mezcla con la anterior',
   await expect.poll(async () => (await saved(page, g, e)).items.map((i: any) => [i.name, i.amount])).toEqual([['3 cañas', 750], ['Vino', 1800]]);
 });
 test('dentro de una línea: cambiar, partes, otra persona, separar en unidades y borrar', async ({ page }, info) => {
-  const g = await newGroup(page), e = await ticket(page, g, [['3 cañas', 750, 'ana'], ['Vino', 1800, 'ana', 'luis']]); await options(page, 'Vino').click(); const box = page.locator('dialog[open]'); await box.getByLabel('Nombre').fill('Vino tinto'); await box.getByLabel('Importe', { exact: true }).fill('21'); await box.getByRole('button', { name: 'Por partes' }).click(); await box.getByRole('button', { name: 'Una parte más para Ana' }).click(); await expect(box.getByLabel('Importe de Ana')).toHaveValue('14,00'); await shot(page, info, 'T07-linea'); await done(page).click(); await expect(line(page, 'Vino tinto')).toContainText(/21,00.*tú 14,00/s);
+  const g = await newGroup(page), e = await ticket(page, g, [['3 cañas', 750, 'ana'], ['Vino', 1800, 'ana', 'luis']]); await options(page, 'Vino').click(); const box = page.locator('dialog[open]'); await box.getByLabel('Nombre').fill('Vino tinto'); await retype(box.getByLabel('Importe', { exact: true }), '21'); await box.getByRole('button', { name: 'Por partes' }).click(); await box.getByRole('button', { name: 'Una parte más para Ana' }).click(); await expect(box.getByLabel('Importe de Ana')).toHaveValue('14,00'); await shot(page, info, 'T07-linea'); await done(page).click(); await expect(line(page, 'Vino tinto')).toContainText(/21,00.*tú 14,00/s);
   await options(page, 'Vino tinto').click(); await box.getByLabel('Importe de Luis').fill('30'); await expect(box.getByText(/importes fijos suman 30,00/)).toBeVisible(); await done(page).click(); await expect(box).toBeVisible(); await box.getByRole('button', { name: 'Cerrar' }).click(); await line(page, 'Vino tinto').click(); await expect(page.getByText('Ya no estás en Vino tinto')).toBeVisible(); await page.getByRole('button', { name: 'Deshacer' }).click(); await expect(mine(page)).toContainText('21,50');
   await options(page, '3 cañas').click(); await expect(box.getByLabel('Separar en', { exact: true })).toHaveValue('3'); await box.getByRole('button', { name: 'Separar en unidades' }).click(); await expect(line(page, 'cañas')).toHaveCount(3); await options(page, 'Vino tinto').click(); await box.getByRole('button', { name: 'Borrar línea' }).click(); await expect(line(page, 'Vino')).toHaveCount(0); await page.getByRole('button', { name: 'Deshacer' }).click(); await expect(line(page, 'Vino tinto')).toBeVisible(); expect((await saved(page, g, e)).items.at(-1).shares).toEqual([{ member: 'ana', mode: 'weight', value: 2 }, { member: 'luis', mode: 'weight', value: 1 }]);
 });
