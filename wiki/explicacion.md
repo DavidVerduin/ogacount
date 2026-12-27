@@ -46,6 +46,14 @@ Arriba, en el grupo, está lo que debes o te deben. Al tocarlo se abre «Saldos�
 
 Aquí solo se apuntan los pagos: el dinero lo movéis vosotros, en mano o por Bizum.
 
+## Historial y deshacer
+El reloj de arriba, en el grupo, abre todo lo que ha cambiado: quién, cuándo, lo de antes y lo de ahora. A quien participa sin cuenta se le distingue.
+
+- **Todo se deshace,** también un pago marcado por error o un gasto borrado, que vuelve con sus líneas y sus apuntados.
+- **Si alguien cambió lo mismo después,** no se pisa: te enseña los dos valores y eliges.
+- **Al volver a un grupo** te dice cuántos cambios han hecho los demás desde tu última visita.
+- «Ver historial», dentro de un gasto, enseña solo los suyos.
+
 ## Reparto habitual
 En los ajustes del grupo (el engranaje): a partes iguales, por porcentaje o por partes. Enseña cómo quedaría un gasto de 100. Vale para los gastos nuevos; los ya apuntados no cambian.
 

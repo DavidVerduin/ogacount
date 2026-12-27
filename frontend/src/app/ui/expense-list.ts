@@ -12,11 +12,12 @@ import { Here } from '../core/here';
 import { dayName } from '../core/when';
 import { Icon } from './icon';
 import { Standing } from './standing';
+import { Dock } from './dock';
 
 const PAGE = 60;
 /** Los gastos del grupo, por días y con lo que le toca a quien mira. */
 @Component({
-  selector: 'ui-expenses', imports: [RouterLink, Icon, Standing], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'ui-expenses', imports: [Dock, RouterLink, Icon, Standing], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (all().length) { <a class="panel sum" [routerLink]="['/g', group().id, 'saldos']"><ui-standing class="grow" [amount]="balance()" [currency]="currency()"/><span class="go">Ver saldos<ui-icon name="next"/></span></a>
       <label class="search"><ui-icon name="search"/><span class="sr">Buscar gastos</span><input class="input" type="search" [value]="query()" (input)="find($any($event.target).value)" placeholder="Buscar" autocomplete="off" enterkeyhint="search"></label>
       <p class="sr" role="status">{{ query().trim() ? found().length + (found().length === 1 ? ' gasto' : ' gastos') : '' }}</p>
@@ -24,7 +25,7 @@ const PAGE = 60;
       @empty { <p class="muted">No hay ningún gasto con «{{ query() }}».</p> }
       @if (found().length > limit()) { <button class="btn" type="button" (click)="more()">Ver más gastos</button> } }
     @else { <section class="panel"><h2>Aún no hay gastos</h2><p class="muted">Apunta el primero: con el importe y un nombre basta.</p></section> }
-    <a class="btn primary add" [routerLink]="['/g', group().id, 'gasto', 'nuevo']"><ui-icon name="plus"/>Añadir gasto</a>`,
+    <a uiDock class="btn primary add" [routerLink]="['/g', group().id, 'gasto', 'nuevo']"><ui-icon name="plus"/>Añadir gasto</a>`,
   styles: `:host{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem} .sum{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1rem;color:var(--text);text-decoration:none;font-size:1.25rem} .go{display:flex;align-items:center;gap:.2rem;font-size:1rem;font-weight:600;color:var(--accent)} .search{position:relative;display:block} .search ui-icon{position:absolute;left:.8rem;top:50%;transform:translateY(-50%);color:var(--muted)} .search .input{padding-left:2.7rem;border-radius:99px} section{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem} section h2{font-size:1rem;color:var(--muted)} h2::first-letter{text-transform:uppercase}
     ul{list-style:none;padding:.2rem 1.1rem;gap:0} li+li{border-top:1px solid var(--line)} li a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1rem .8rem;padding:.7rem 0;color:var(--text);text-decoration:none} .t{overflow-wrap:anywhere} .r{text-align:right} .miss{grid-column:1/-1;color:var(--warn);font-weight:600} .add{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1rem + env(safe-area-inset-bottom));width:min(420px,calc(100vw - 2rem));min-height:54px;box-shadow:var(--shadow)} .add:active{transform:translateX(-50%) scale(.98)}`,
 })

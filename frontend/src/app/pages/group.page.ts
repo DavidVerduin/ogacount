@@ -4,6 +4,8 @@ import { Router, RouterLink } from '@angular/router';
 import { Data } from '../core/data';
 import { Here } from '../core/here';
 import { Session } from '../core/session';
+import { Toast } from '../core/toast';
+import { Visits } from '../core/visits';
 import { Icon } from '../ui/icon';
 import { ExpenseList } from '../ui/expense-list';
 import { Help } from '../ui/help';
@@ -25,15 +27,16 @@ type Step = 'puerta' | 'quien' | 'dentro';
         @if (adding()) { <form (ngSubmit)="join()"><label class="field"><span>Tu nombre</span><input name="n" [(ngModel)]="name" maxlength="40" autocomplete="nickname" required></label><button class="btn primary" [disabled]="busy()">Añadirme</button></form> }
         @else { <button class="btn ghost" type="button" (click)="adding.set(true)">No estoy en la lista</button> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }</div></main> }
-    @case ('dentro') { <ui-topbar back="/" [heading]="data.group()!.name"><a class="btn ghost icon" [routerLink]="['/g', group(), 'ajustes']" aria-label="Ajustes del grupo"><ui-icon name="settings"/></a></ui-topbar><main class="page"><ui-help/>
+    @case ('dentro') { <ui-topbar back="/" [heading]="data.group()!.name"><a class="btn ghost icon hist" [routerLink]="['/g', group(), 'historial']" [queryParams]="news() ? { desde: news()!.since } : null" (click)="visits.seen()" [attr.aria-label]="'Historial' + (news() ? ': ' + newsText() : '')"><ui-icon name="history"/>@if (news(); as n) { <span class="dot" aria-hidden="true">{{ n.count > 99 || n.more ? '99+' : n.count }}</span> }</a><a class="btn ghost icon" [routerLink]="['/g', group(), 'ajustes']" aria-label="Ajustes del grupo"><ui-icon name="settings"/></a></ui-topbar><main class="page"><ui-help/>
       @if (alone() && data.expenses().length) { <p class="small muted">Nadie más ha entrado todavía. <a [routerLink]="['/g', group(), 'ajustes']">Invitar</a></p> } @else if (alone()) { <section class="panel"><h2>Invita a los demás</h2><ui-invite [group]="group()" [name]="data.group()!.name"/></section> }<ui-expenses/></main> }
     @default { @if (error()) { <main class="door"><h1 tabindex="-1">No se ha podido abrir</h1><p role="alert">{{ error() }}</p><button class="btn primary" type="button" (click)="open(group())">Volver a intentarlo</button></main> } }
   }`,
-  styles: `.door{min-height:100dvh;display:grid;gap:1rem;align-content:center;justify-content:center;justify-items:center;grid-template-columns:min(420px,calc(100vw - 2rem));padding:2rem 0} .door .panel{width:100%} h1{text-align:center;overflow-wrap:anywhere} h1:focus{outline:none} ul{list-style:none;padding:0;display:grid;gap:.6rem} li .btn{width:100%} li>.btn{text-align:left;min-height:56px;font-size:1.05rem;overflow-wrap:anywhere} form:not(.panel),.doubt{display:grid;gap:.7rem} .doubt{padding:.8rem 0 .4rem}`,
+  styles: `.hist{position:relative} .dot{position:absolute;top:2px;right:0;min-width:1.25rem;padding:0 .3rem;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:.75rem;font-weight:700;line-height:1.25rem;text-align:center} .door{min-height:100dvh;display:grid;gap:1rem;align-content:center;justify-content:center;justify-items:center;grid-template-columns:min(420px,calc(100vw - 2rem));padding:2rem 0} .door .panel{width:100%} h1{text-align:center;overflow-wrap:anywhere} h1:focus{outline:none} ul{list-style:none;padding:0;display:grid;gap:.6rem} li .btn{width:100%} li>.btn{text-align:left;min-height:56px;font-size:1.05rem;overflow-wrap:anywhere} form:not(.panel),.doubt{display:grid;gap:.7rem} .doubt{padding:.8rem 0 .4rem}`,
 })
 export class GroupPage {
   readonly here = inject(Here); readonly s = inject(Session); private readonly host = inject<ElementRef<HTMLElement>>(ElementRef); private readonly injector = inject(Injector);
-  readonly data = inject(Data); private readonly router = inject(Router);
+  readonly data = inject(Data); private readonly router = inject(Router); readonly visits = inject(Visits); private readonly toast = inject(Toast); private told = 0;
+  readonly news = computed(() => { const n = this.visits.news(); return n?.group === this.group() ? n : null; }); readonly newsText = computed(() => { const n = this.news(); return n ? `${n.more ? 'más de ' : ''}${n.count} ${n.count === 1 ? 'cambio' : 'cambios'} desde tu última visita` : ''; });
   readonly group = input.required<string>(); /** A dónde iba antes de tener que entrar. */ readonly volver = input<string>(); /** Quiere decir que es otra persona. */ readonly cambiar = input<string>();
   /** Nadie más ha entrado todavía: lo siguiente es invitar. */
   readonly alone = computed(() => !this.here.lobby()?.members.some((m) => m.taken));
@@ -41,6 +44,8 @@ export class GroupPage {
   password = ''; name = '';
   private readonly me = () => { const l = this.here.lobby()!; return l.members.some((m) => m.id === l.me); };
   constructor() {
+    // Se dice una vez, abajo y sin mover nada. El número sigue en el icono hasta que se mira.
+    effect(() => { const n = this.news(); if (n && this.step() === 'dentro' && this.told !== n.since + n.count) untracked(() => { this.told = n.since + n.count; const t = this.newsText(); this.toast.show(t[0]!.toUpperCase() + t.slice(1), false, { name: 'Ver', run: () => { this.visits.seen(); void this.router.navigate(['/g', n.group, 'historial'], { queryParams: { desde: n.since } }); } }); }); });
     effect(() => { const g = this.group(), other = !!this.cambiar(); untracked(() => this.open(g, other)); });
     // Al cambiar de paso, el foco va al título: con lector de pantalla se oye dónde se está.
     effect(() => { if (this.step()) afterNextRender({ read: () => this.host.nativeElement.querySelector<HTMLElement>('h1[tabindex]')?.focus() }, { injector: this.injector }); });

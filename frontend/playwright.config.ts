@@ -9,7 +9,7 @@ const newest = (dir: string): number => Math.max(0, ...readdirSync(dir, { withFi
 if (newest('src') > newest('dist')) throw new Error('El paquete compilado es anterior al código: ejecuta antes «npm run build».');
 
 export default defineConfig({
-  testDir: './e2e', outputDir: process.env['PW_OUT'] ?? 'test-results/run', timeout: 45_000, workers: process.env['PW_WORKERS'] ? Number(process.env['PW_WORKERS']) : 2, fullyParallel: true, retries: 0, reporter: [['list']],
+  testDir: './e2e', outputDir: process.env['PW_OUT'] ?? 'test-results/run', timeout: Number(process.env['PW_TIMEOUT'] ?? 45_000), workers: process.env['PW_WORKERS'] ? Number(process.env['PW_WORKERS']) : 2, fullyParallel: true, retries: 0, reporter: [['list']],
   snapshotPathTemplate: '{testDir}/capturas/{arg}-{projectName}{ext}',
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled' } },
   use: { baseURL: `http://localhost:${PORT}`, trace: 'off', locale: 'es-ES', timezoneId: 'Europe/Madrid' },
