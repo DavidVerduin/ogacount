@@ -78,6 +78,12 @@ export function storeSuite(name: string, open: () => Store): void {
     assert.equal((await t.expense()).items.length, 3); assert.equal((await t.app.history(GROUP)).changes.length, 2); assert.deepEqual(t.seen, [[GROUP, 1], [GROUP, 2]], 'un solo aviso por cambio');
     await assert.rejects(t.run({ id: 'x1', type: 'expense.delete', expense: 'cena' }), ConflictError);
   });
+  it('un gasto pasa a ticket y vuelve; cada paso se deshace entero', async () => {
+    const t = await scene(open()); await t.run({ type: 'expense.create', expense: { id: 'luz', title: 'Luz', date: '2026-12-27', payers: [{ member: 'ana', amount: null }], items: [{ id: 'l', name: '', amount: 5000 }] } }); const before = await t.expense('luz');
+    const r = await t.run({ type: 'expense.itemize', expense: 'luz' }); assert.deepEqual([r.expense!.items, r.expense!.payers], [[], [{ member: 'ana', amount: 5000 }]]); await t.run({ type: 'change.undo', change: r.change!.id }); assert.deepEqual((await t.expense('luz')).items, before.items); assert.deepEqual((await t.expense('luz')).payers, before.payers);
+    await t.run({ type: 'expense.itemize', expense: 'luz' }); await t.run({ type: 'item.add', expense: 'luz', items: [{ id: 'fijo', name: 'Fijo', amount: 2000 }, { id: 'consumo', name: 'Consumo', amount: 3000, shares: [{ member: 'ana', mode: 'weight', value: 1 }] }] });
+    const s = await t.run({ type: 'expense.simplify', expense: 'luz', item: 'uno' }); assert.equal(s.expense!.items.length, 1); assert.equal(s.expense!.items[0]!.amount, 5000); assert.deepEqual(s.expense!.payers, [{ member: 'ana', amount: null }]);
+  });
   it('dos órdenes a la vez sobre líneas distintas, o sobre la misma, se conservan', async () => {
     const t = await scene(open()); await t.dinner();
     await Promise.all([t.run({ type: 'item.join', expense: 'cena', item: 'cena-vino', member: 'ana' }), t.run({ type: 'item.join', expense: 'cena', item: 'cena-carne', member: 'luis' }, LUIS), t.run({ type: 'item.join', expense: 'cena', item: 'cena-vino', member: 'luis' }, LUIS), t.run({ type: 'expense.edit', expense: 'cena', changes: { title: 'Cena de Navidad' } })]);

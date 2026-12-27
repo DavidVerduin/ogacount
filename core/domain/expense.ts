@@ -1,6 +1,7 @@
 /** Un gasto: lo que se pagó, dividido en líneas. Un gasto normal es un gasto de una sola línea. */
 import { isDate } from './dates.ts';
 import { isAmount, money, type Cents } from './money.ts';
+import { unitsOf } from './receipt.ts';
 import { rule } from './rule.ts';
 import { allocate, checkShares, portion, type Portion, type Share } from './split.ts';
 
@@ -19,6 +20,9 @@ export const extraName = (kind: Extra['kind']): string => EXTRA_NAMES[kind];
 
 const signed = (x: Extra): Cents => (x.kind === 'discount' ? -x.amount : x.amount);
 export const totalOf = (e: Pick<Expense, 'items' | 'extras'>): Cents => e.items.reduce((a, i) => a + i.amount, 0) + e.extras.reduce((a, x) => a + signed(x), 0);
+
+/** Tiene líneas que repartir, y no un solo importe. */
+export const isTicket = (e: Pick<Expense, 'kind' | 'items' | 'extras'>): boolean => e.kind !== 'transfer' && (e.items.length !== 1 || e.extras.length > 0 || !!e.items[0]!.name.trim());
 
 export interface Breakdown {
   /** Suma de las líneas, propina, impuestos y descuentos. */
@@ -97,10 +101,25 @@ export function checkExpense(e: Expense, members: ReadonlySet<string>, currency 
   }
 }
 
+/** De gasto normal a ticket sin líneas. Lo pagado se conserva: así se sabe cuánto falta por anotar. */
+export function itemize(e: Expense): Expense {
+  rule(e.kind !== 'transfer', 'Un pago no tiene líneas'); rule(!isTicket(e), 'Ese gasto ya tiene líneas');
+  const total = totalOf(e);
+  return { ...e, payers: total ? e.payers.map((p) => ({ ...p, amount: p.amount ?? total })) : e.payers, items: [], extras: [] };
+}
+/** De ticket a gasto normal, con `id` para su única línea. Lo que le toca a cada uno no cambia: queda como importe fijo. */
+export function simplify(e: Expense, id: string): Expense {
+  rule(isTicket(e), 'Ese gasto no tiene líneas');
+  const { total, shares, unassigned } = breakdown(e), list = [...shares].filter(([, v]) => v);
+  rule(total > 0, 'Añade antes alguna línea'); rule(unassigned >= 0 && list.every(([, v]) => v > 0), 'Los descuentos dejan a alguien con un importe negativo');
+  return { ...e, payers: e.payers.length === 1 ? [{ member: e.payers[0]!.member, amount: null }] : e.payers, items: [{ id, name: '', amount: total, shares: list.map(([member, value]) => ({ member, mode: 'fixed', value })) }], extras: [] };
+}
+
 /** Separa «3 cañas» en tres líneas de una, para que cada uno se apunte a la suya. Conserva a los apuntados. */
 export function splitUnits(item: Item, ids: readonly string[]): Item[] {
   rule(ids.length >= 2 && ids.length <= 50, 'Se puede separar en 2 a 50 unidades');
   rule(!item.shares.some((s) => s.mode === 'fixed'), 'Quita antes los importes fijos de la línea');
   const amounts = [...allocate(item.amount, ids.map((id) => [id, 1] as const), item.id).values()].sort((a, b) => b - a);
-  return ids.map((id, i) => ({ id, name: item.name, amount: amounts[i]!, shares: item.shares.map((s) => ({ ...s })) }));
+  const said = unitsOf(item.name), name = said.units === ids.length ? said.name : item.name;
+  return ids.map((id, i) => ({ id, name, amount: amounts[i]!, shares: item.shares.map((s) => ({ ...s })) }));
 }

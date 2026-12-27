@@ -9,8 +9,8 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T04 | Cuentas, enlace con contraseña y elegir quién eres | Fusionada |
 | T05 | Grupos, temas y ajustes, con coeficientes | Fusionada |
 | T06 | Gasto rápido | Fusionada |
-| T07 | Ticket por líneas | Siguiente |
-| T08 | Ticket en vivo | Pendiente |
+| T07 | Ticket por líneas | Fusionada |
+| T08 | Ticket en vivo | Siguiente |
 | T09 | Saldos y liquidar | Pendiente |
 | T10 | Historial y deshacer | Pendiente |
 | T21 | Medición de uso | Pendiente |

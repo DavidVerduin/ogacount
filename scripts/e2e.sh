@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pruebas de navegador en móvil, PC y WebKit a la vez. Enseña solo lo que falla. Uso: scripts/e2e.sh [-n] [fichero o filtro ...]
+# Pruebas de navegador en móvil, PC y WebKit a la vez. Detalla solo el primero que falla. Uso: scripts/e2e.sh [-n] [fichero o filtro ...]
 # -n: no compila antes. El filtro va delante de --project: detrás, Playwright lo toma por otro proyecto.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit
@@ -10,7 +10,7 @@ for p in movil pc webkit; do DEV_ARGS="-e PW_OUT=test-results/$p" scripts/dev.sh
 bad=0; i=0
 for p in movil pc webkit; do
   if wait "${pids[$i]}"; then echo "bien  $p: $(grep -E ' passed' "test-results/$p.log" | tr -s ' ')"
-  else bad=1; echo "FALLA $p"; grep -E '✘| passed| failed$' "test-results/$p.log"; grep -A16 -E '^  +[0-9]+\) |^Error' "test-results/$p.log" | cut -c1-260 | head -80; fi
+  else echo "FALLA $p"; grep -E '✘| passed' "test-results/$p.log"; [ $bad = 1 ] || grep -A16 -E '^  +[0-9]+\) |^Error' "test-results/$p.log" | cut -c1-260 | head -80; bad=1; fi
   i=$((i + 1))
 done
 exit $bad

@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { balances, settle, statement } from '../domain/balance.ts';
 import { daysIn, isDate } from '../domain/dates.ts';
 import type { Expense } from '../domain/expense.ts';
-import { parseLine } from '../domain/receipt.ts';
+import { lineName, parseLine, unitsOf } from '../domain/receipt.ts';
 import { expense, MEMBERS } from './arbitrary.ts';
 
 const RUNS = Number(process.env['FC_RUNS'] ?? 2000), sum = (l: Iterable<number>) => [...l].reduce((a, b) => a + b, 0);
@@ -53,4 +53,7 @@ test('un renglón de texto se convierte en línea', () => {
   for (const [text, name, units, amount] of ok) assert.deepEqual(parseLine(text), { name, units, amount }, text);
   for (const t of ['', 'Croquetas', '9,50', '3 7,50', 'Pan 0,00', '0 cañas 3,00', 'Yate 99999999']) assert.equal(parseLine(t), null, t);
   assert.equal(parseLine(`${'a'.repeat(100)} 1,00`)!.name.length, 80);
+  // El nombre guardado conserva la cantidad, y de él se vuelve a sacar.
+  assert.equal(lineName(parseLine('3 cañas 7,50')!), '3 cañas'); assert.equal(lineName(parseLine('Pan 1,50')!), 'Pan'); assert.equal(lineName({ units: 12, name: 'a'.repeat(80) }).length, 80);
+  for (const [name, units, rest] of [['3 cañas', 3, 'cañas'], [' 12x  tapas ', 12, 'tapas'], ['2 × agua', 2, 'agua'], ['Pan', 1, 'Pan'], ['2x1 cubatas', 1, '2x1 cubatas'], ['0 cañas', 1, '0 cañas'], ['120 g jamón', 1, '120 g jamón']] as const) assert.deepEqual(unitsOf(name), { units, name: rest }, name);
 });

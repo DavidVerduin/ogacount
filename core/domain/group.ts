@@ -41,5 +41,11 @@ export function weightsFor(g: Pick<Group, 'members'>, own: readonly Weight[]): M
   const saved = new Map(own.map((w) => [w.member, w.weight]));
   return new Map(weightsOf(g).map((w) => [w.member, saved.get(w.member) ?? w.weight]));
 }
+/** Cuánto vale una «parte» al ajustar un reparto a mano: 60 y 40 se ven como 3 y 2. Así, quien se apunte después con su coeficiente guarda la proporción. */
+export function partOf(weights: ReadonlyMap<string, number>): number {
+  const l = [...weights.values()].filter((w) => w > 0); if (!l.length) return 1;
+  const common = l.reduce((a, b) => { while (b) [a, b] = [b, a % b]; return a; });
+  return Math.max(...l) / common > 20 ? Math.min(...l) : common;
+}
 /** Con qué peso se apunta alguien a una línea. Quien tiene cero en el grupo, si se apunta, cuenta como el que más. */
 export const joinWeight = (weights: ReadonlyMap<string, number>, member: string): number => weights.get(member) || Math.max(1, ...weights.values());

@@ -20,6 +20,21 @@ Importe, nombre y «Guardar». Ya viene puesto que pagas tú, hoy y entre todos;
 
 En la lista, cada gasto enseña tu parte. El buscador mira nombres, notas, personas e importes. Toca un gasto para cambiarlo, duplicarlo o borrarlo.
 
+## Repartir un ticket
+En «Añadir gasto», pon el importe y el nombre y pulsa «Repartir por líneas».
+
+1. Escribe las líneas seguidas («3 cañas», 7,50) o pega el texto del ticket entero.
+2. Comparte el ticket con el botón de arriba: quien abre el enlace llega directo a él.
+3. Cada uno toca lo suyo. Un toque te apunta y otro te quita.
+
+- **«Entre todos»** reparte solo las líneas que no tienen a nadie, con el reparto habitual del grupo.
+- **La flecha de cada línea** abre lo demás: importe fijo, más partes para alguien, apuntar a otra persona o separar «3 cañas» en tres.
+- **Propina, impuesto o descuento:** un importe o un porcentaje. Se reparte según lo que toma cada uno, o entre todos.
+- **Siempre a la vista:** lo que te toca y lo que falta por asignar. «Ver a todos» lo desglosa persona a persona.
+- **Lo que nadie coge** corre a cargo de quien pagó hasta que alguien se apunte. La lista de gastos avisa de ello.
+
+«Dejarlo en un solo importe» lo convierte en un gasto normal sin cambiar lo que le toca a nadie.
+
 ## Reparto habitual
 En los ajustes del grupo (el engranaje): a partes iguales, por porcentaje o por partes. Enseña cómo quedaría un gasto de 100. Vale para los gastos nuevos; los ya apuntados no cambian.
 

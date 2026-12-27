@@ -12,13 +12,13 @@ Las reglas viven en `core/`, que no conoce ni la web ni la base de datos. Lo que
 - Lo que nadie se ha asignado corre a cargo de quien pagó, y así los saldos siempre suman cero.
 - Los pagos sugeridos se emparejan en un orden fijo: al hacer uno, los demás no cambian.
 - Se comprueba con miles de casos aleatorios en cada PR. Cada noche se prueban muchos más y se introducen errores a propósito para ver si algún test los detecta.
-
 - La interfaz enseña cómo queda un gasto con las mismas funciones que usa el servidor al guardarlo: no pueden dar resultados distintos.
 
 ## API para otras aplicaciones
 La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. Se describe sola en `/api/v1/openapi.json`, y un test compara esa descripción con las respuestas reales.
 
 - **Órdenes pequeñas:** «Ana se apunta al vino» en vez de enviar el gasto entero. Dos personas a la vez no se pisan.
+- **Respuesta inmediata:** la interfaz aplica la orden en pantalla con las reglas de `core` y la envía después, en orden. Si el servidor la rechaza, vuelve a como estaba y lo dice.
 - **Repetir no duplica:** cada orden lleva un identificador creado por el cliente.
 - **Historial campo a campo:** quién, cuándo, antes y después. Se puede deshacer un cambio sin perder lo que otros hicieron más tarde; si tocaron lo mismo, la aplicación enseña los dos valores.
 - **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.

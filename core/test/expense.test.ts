@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fc from 'fast-check';
-import { breakdown, checkExpense, extraName, splitUnits, totalOf, type Expense, type Item } from '../domain/expense.ts';
+import { breakdown, checkExpense, extraName, isTicket, itemize, simplify, splitUnits, totalOf, type Expense, type Item } from '../domain/expense.ts';
 import { RuleError } from '../domain/rule.ts';
 import { allocate, everyone, portion, type Share } from '../domain/split.ts';
 import { expense, MEMBERS } from './arbitrary.ts';
@@ -80,6 +80,24 @@ test('separar en unidades conserva el total y a los apuntados', () => {
   const l = splitUnits(item('cañas', 1000, [w('ana', 60), w('luis', 40)]), ['1', '2', '3']); assert.deepEqual(l.map((x) => x.amount), [334, 333, 333]); assert.deepEqual(l[1], { id: '2', name: 'cañas', amount: 333, shares: [w('ana', 60), w('luis', 40)] }); assert.notEqual(l[0]!.shares[0], l[1]!.shares[0]);
   assert.equal(splitUnits(item('x', 100), Array.from({ length: 50 }, String)).length, 50); assert.throws(() => splitUnits(item('x', 100, [f('ana', 5), w('luis')]), ['1', '2']), /importes fijos/);
   assert.throws(() => splitUnits(item('x', 100), ['1']), /2 a 50/); assert.throws(() => splitUnits(item('x', 100), Array.from({ length: 51 }, String)), /2 a 50/); assert.throws(() => splitUnits(item('x', 100, [f('ana', 5)]), ['1', '2']), /importes fijos/);
+});
+test('separar «3 cañas» en tres quita la cantidad del nombre; en otro número, no', () => {
+  assert.deepEqual(splitUnits(item('3 cañas', 750), ['a', 'b', 'c']).map((i) => [i.name, i.amount]), [['cañas', 250], ['cañas', 250], ['cañas', 250]]); assert.deepEqual(splitUnits(item('3 cañas', 750), ['a', 'b']).map((i) => i.name), ['3 cañas', '3 cañas']);
+});
+test('un ticket real calculado a mano: diez líneas, propina, un importe fijo y líneas compartidas', () => {
+  const [A, L, M] = [w('ana', 1), w('luis', 1), w('marta', 1)], all3 = [A, L, M];
+  const e = make({ items: [item('pan', 150, all3), item('agua', 300, all3), item('croquetas', 900, all3), item('caña 1', 250, [L]), item('caña 2', 250, [M]), item('vino', 1800, [A, L]), item('carne', 3000, [f('ana', 1000), L, M]), item('ensalada', 800, [M]), item('tarta', 500, [A, M]), item('café', 150, [L])], extras: [{ id: 'propina', kind: 'tip', amount: 810, shares: null }] });
+  const b = breakdown(e); assert.equal(b.total, 8910); assert.equal(b.unassigned, 0); assert.deepEqual(obj(b.shares), { ana: 2860, luis: 3025, marta: 3025 }); assert.deepEqual(obj(b.net), { ana: 8910 - 2860, luis: -3025, marta: -3025 });
+});
+test('un gasto normal se convierte en ticket, y al revés sin que cambie lo que le toca a nadie', () => {
+  const plain = make({ items: [{ ...item('l', 4400, [w('ana'), w('luis')]), name: '' }] }); assert.equal(isTicket(plain), false); const t = itemize(plain); assert.equal(isTicket(t), true); assert.deepEqual([t.items, t.payers], [[], [{ member: 'ana', amount: 4400 }]]); assert.deepEqual([breakdown(t).paid, breakdown(t).total], [4400, 0]);
+  assert.deepEqual(itemize(make({ payers: [{ member: 'ana', amount: 1000 }, { member: 'luis', amount: 3400 }], items: plain.items })).payers.map((p) => p.amount), [1000, 3400]); assert.deepEqual(itemize({ ...plain, items: [{ ...plain.items[0]!, amount: 0 }] }).payers, plain.payers);
+  assert.equal(isTicket(make({ items: [item('vino', 100)] })), true); assert.equal(isTicket({ ...plain, extras: [{ id: 'x', kind: 'tip', amount: 1, shares: null }] }), true); assert.equal(isTicket({ ...plain, kind: 'transfer', items: [] }), false);
+  assert.throws(() => itemize(t), /ya tiene líneas/); assert.throws(() => itemize({ ...plain, kind: 'transfer' }), /Un pago/); assert.throws(() => simplify(plain, 'x'), /no tiene líneas/); assert.throws(() => simplify(t, 'x'), /alguna línea/); assert.throws(() => simplify(make({ items: [item('a', 500, [w('luis')]), item('vale', -100, [w('ana')])] }), 'x'), /negativo/);
+  fc.assert(fc.property(expense, (e) => {
+    if (!isTicket(e)) return; let s: Expense; try { s = simplify(e, 'nueva'); } catch (x) { assert.ok(x instanceof RuleError); return; }
+    checkExpense(s, all); assert.equal(isTicket(s), false); const a = breakdown(e), b = breakdown(s); assert.deepEqual([b.total, b.unassigned], [a.total, a.unassigned]); for (const m of MEMBERS) { assert.equal(b.shares.get(m) ?? 0, a.shares.get(m) ?? 0); assert.equal(b.net.get(m) ?? 0, a.net.get(m) ?? 0); }
+  }), { numRuns: RUNS });
 });
 test('lo que no se puede guardar se explica', () => {
   const bad: [Partial<Expense>, RegExp][] = [
