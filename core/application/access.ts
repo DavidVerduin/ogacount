@@ -1,0 +1,195 @@
+/** Quién entra y en qué grupos: cuentas, invitados con contraseña y administración. */
+import { rule } from '../domain/rule.ts';
+import type { Account, Lobby, NewGroup, Signup } from './contract.ts';
+import { AccessError, ConflictError, ForbiddenError, found } from './errors.ts';
+import { balancesOf, buildGroup } from './groups.ts';
+import { limiter } from './limiter.ts';
+import type { Actor, Clock, Grant, Ids, Session, Store, Tx, User, Vault } from './ports.ts';
+import { newPassword, tidy } from './words.ts';
+
+export interface Policy { sessionMs: number; attempts: number; windowMs: number; signupsPerHour: number; }
+export const POLICY: Policy = { sessionMs: 180 * 864e5, attempts: 10, windowMs: 15 * 60_000, signupsPerHour: 10 };
+export interface AccessDeps { store: Store; clock: Clock; ids: Ids; vault: Vault; policy?: Partial<Policy>; }
+/** Quien hace la petición: una cuenta o un invitado. `renewed`: la sesión se ha alargado. */
+export interface Viewer { session: Session; user: User | null; subject: string; renewed: boolean; }
+export type AccessControl = ReturnType<typeof accessService>;
+
+const SIGN_IN = 'Inicia sesión para continuar', NOT_IN = 'Entra con el enlace y la contraseña del grupo', NO_MEMBER = 'Esa persona no está en el grupo';
+const REGISTRATION = 'registrationOpen';
+export const publicUser = ({ id, username, displayName, role }: User): Account => ({ id, username, displayName, role });
+
+export function accessService({ store, clock, ids, vault, policy }: AccessDeps) {
+  const p = { ...POLICY, ...policy };
+  const tries = limiter(clock, p.attempts, p.windowMs), wide = limiter(clock, p.attempts * 10, p.windowMs), signups = limiter(clock, p.signupsPerHour, 3600_000);
+  /** Por origen y, con más margen, por lo que se intenta abrir: un tercero no deja fuera a nadie con unos pocos fallos. */
+  const attempt = (origin: string, kind: 'cuenta' | 'grupo', name: string) => {
+    const near = `${origin}|${kind}`, target = `${kind}:${name}`;
+    tries.hit(near); wide.hit(target);
+    return () => { tries.forgive(near); wide.forgive(target); };
+  };
+
+  async function viewerIn(tx: Tx, token: string | null): Promise<Viewer | null> {
+    const s = token ? await tx.session(vault.digest(token)) : null;
+    if (!s || s.expiresAt <= clock.now()) return null;
+    const user = s.user ? await tx.user(s.user) : null;
+    if (s.user && (!user || user.disabled)) return null;
+    // Con uso, la sesión se alarga: una aplicación instalada no debe pedir la contraseña cada poco.
+    const renewed = s.expiresAt - clock.now() < p.sessionMs / 2, session = renewed ? { ...s, expiresAt: clock.now() + p.sessionMs } : s;
+    if (renewed) await tx.saveSession(session);
+    return { session, user, subject: user ? `u:${user.id}` : `s:${s.id}`, renewed };
+  }
+  async function openSession(tx: Tx, user: string | null): Promise<{ token: string; session: Session }> {
+    await tx.purgeSessions(clock.now());
+    const token = ids.next() + ids.next(), session = { id: ids.next(), digest: vault.digest(token), user, expiresAt: clock.now() + p.sessionMs };
+    await tx.saveSession(session);
+    return { token, session };
+  }
+  /** Lo que tenía el invitado pasa a su cuenta: sigue siendo la misma persona en cada grupo. */
+  async function signIn(tx: Tx, before: Viewer | null, user: User): Promise<{ token: string; user: Account }> {
+    if (before && !before.user) for (const g of await tx.grantsOf(before.subject)) {
+      const own = await tx.grant(`u:${user.id}`, g.group);
+      if (g.open) await tx.saveGrant({ ...g, subject: `u:${user.id}`, member: own?.member ?? g.member });
+      await tx.deleteGrant(before.subject, g.group);
+    }
+    if (before) await tx.deleteSession(before.session.digest);
+    return { token: (await openSession(tx, user.id)).token, user: publicUser(user) };
+  }
+  const account = (v: Viewer | null): User => { if (!v?.user) throw new AccessError(SIGN_IN); return v.user; };
+  const openGrant = async (tx: Tx, v: Viewer | null, group: string): Promise<Grant> => {
+    const g = v && (await tx.grant(v.subject, group));
+    if (!g?.open) throw new AccessError(NOT_IN);
+    return g;
+  };
+  const isOwner = async (tx: Tx, v: Viewer, group: string) => v.user !== null && (await tx.gate(group))?.owner === v.user.id;
+  const onlyOwner = async (tx: Tx, v: Viewer | null, group: string) => { await openGrant(tx, v, group); if (!(await isOwner(tx, v!, group))) throw new ForbiddenError('Solo puede hacerlo quien creó el grupo'); };
+  async function lobbyOf(tx: Tx, v: Viewer, group: string): Promise<Lobby> {
+    const g = found(await tx.group(group), NOT_IN), all = await tx.grantsIn(group), taken = new Set(all.filter((x) => x.open && x.subject !== v.subject).map((x) => x.member));
+    return { id: g.id, name: g.name, me: all.find((x) => x.subject === v.subject)!.member, owner: await isOwner(tx, v, group), members: g.members.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name, taken: taken.has(m.id) })) };
+  }
+  const registrationOpen = async (tx: Tx) => (await tx.setting(REGISTRATION)) === true;
+  const canRegister = async (tx: Tx, v: Viewer | null) => (await registrationOpen(tx)) || (v !== null && !v.user && (await tx.grantsOf(v.subject)).some((g) => g.open));
+
+  return {
+    viewer: (token: string | null) => store.atomic((tx) => viewerIn(tx, token)),
+    /** Quién hace un cambio en un grupo, si ha entrado. El mismo error si no existe: no se aprende nada probando enlaces. */
+    actor: (v: Viewer | null, group: string): Promise<Actor> => store.atomic(async (tx) => {
+      const g = await openGrant(tx, v, group), name = (await tx.group(group))?.members.find((m) => m.id === g.member)?.name;
+      return { id: g.subject, member: g.member, name: name ?? v!.user?.displayName ?? 'Invitado' };
+    }),
+
+    // Cuentas
+    info: (v: Viewer | null) => store.atomic(async (tx) => ({ user: v?.user ? publicUser(v.user) : null, canRegister: await canRegister(tx, v) })),
+    async login(origin: string, v: Viewer | null, input: { username: string; password: string }) {
+      const username = input.username.trim().toLowerCase(), forgive = attempt(origin, 'cuenta', username);
+      const user = await store.atomic((tx) => tx.userByName(username));
+      if (!(await vault.verify(input.password, user?.passwordHash ?? null))) throw new AccessError('Usuario o contraseña incorrectos');
+      if (user!.disabled) throw new ForbiddenError('Esta cuenta está desactivada');
+      forgive();
+      return store.atomic((tx) => signIn(tx, v, user!));
+    },
+    async register(origin: string, v: Viewer | null, input: Signup) {
+      if (!(await store.atomic((tx) => canRegister(tx, v)))) throw new ForbiddenError('El registro está cerrado. Puedes crear tu cuenta desde un grupo en el que hayas entrado');
+      signups.hit(origin);
+      const passwordHash = await vault.hash(input.password), username = input.username.toLowerCase();
+      return store.atomic(async (tx) => {
+        if (await tx.userByName(username)) throw new ConflictError('Ese nombre de usuario ya existe');
+        const user: User = { id: ids.next(), username, displayName: input.displayName, passwordHash, role: 'user', disabled: false, createdAt: clock.now() };
+        await tx.saveUser(user);
+        return signIn(tx, v, user);
+      });
+    },
+    logout: (v: Viewer | null) => store.atomic(async (tx) => { if (v) await tx.deleteSession(v.session.digest); return { ok: true }; }),
+    /** Cambiar la contraseña cierra las demás sesiones, y devuelve la llave de una nueva. */
+    async update(origin: string, v: Viewer | null, input: { displayName?: string | undefined; password?: string | undefined; currentPassword?: string | undefined }): Promise<{ token: string | null; user: Account }> {
+      const now = account(v); let passwordHash = now.passwordHash;
+      if (input.password !== undefined) {
+        const forgive = attempt(origin, 'cuenta', now.username);
+        if (!(await vault.verify(input.currentPassword ?? '', now.passwordHash))) throw new ForbiddenError('La contraseña actual no es correcta');
+        forgive(); passwordHash = await vault.hash(input.password);
+      }
+      return store.atomic(async (tx) => {
+        const user = { ...found(await tx.user(now.id), SIGN_IN), displayName: input.displayName ?? now.displayName, passwordHash };
+        await tx.saveUser(user);
+        if (input.password === undefined) return { token: null, user: publicUser(user) };
+        await tx.deleteSessionsOf(user.id);
+        return { token: (await openSession(tx, user.id)).token, user: publicUser(user) };
+      });
+    },
+
+    // Grupos
+    createGroup: (v: Viewer | null, { me, ...input }: NewGroup): Promise<Lobby> => store.atomic(async (tx) => {
+      const user = account(v), group = buildGroup(input, clock.now());
+      rule(group.members.some((m) => m.id === me), 'Indica quién eres tú');
+      const gate = await tx.gate(group.id);
+      if (gate) { if (gate.owner !== user.id) throw new ConflictError('Ese grupo ya existe'); return lobbyOf(tx, v!, group.id); } // el mismo envío, repetido
+      await tx.saveGroup(group);
+      await tx.saveGate({ group: group.id, owner: user.id, password: newPassword(vault.int) });
+      await tx.saveGrant({ subject: v!.subject, group: group.id, member: me, open: true });
+      return lobbyOf(tx, v!, group.id);
+    }),
+    myGroups: (v: Viewer | null) => store.atomic(async (tx) => {
+      const out = [];
+      for (const { group, member } of v ? (await tx.grantsOf(v.subject)).filter((g) => g.open) : []) {
+        const g = found(await tx.group(group), NOT_IN), balance = member ? (await balancesOf(tx, g)).get(member) ?? 0 : 0;
+        out.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', me: member, owner: await isOwner(tx, v!, group), people: g.members.filter((m) => m.active).length, balance });
+      }
+      return { groups: out };
+    }),
+    /** Entrar con la contraseña. Si es alguien nuevo, `token` es la llave de su sesión. */
+    async enter(origin: string, v: Viewer | null, group: string, password: string): Promise<{ token: string | null; lobby: Lobby }> {
+      const forgive = attempt(origin, 'grupo', group);
+      return store.atomic(async (tx) => {
+        const gate = await tx.gate(group), ok = vault.digest(tidy(password)) === vault.digest(gate?.password ?? '');
+        if (!gate || !ok) throw new ForbiddenError('El enlace o la contraseña no son correctos');
+        forgive();
+        const fresh = v ? null : await openSession(tx, null), who: Viewer = v ?? { session: fresh!.session, user: null, subject: `s:${fresh!.session.id}`, renewed: false };
+        const known = await tx.grant(who.subject, group);
+        await tx.saveGrant({ subject: who.subject, group, member: known?.member ?? null, open: true });
+        return { token: fresh?.token ?? null, lobby: await lobbyOf(tx, who, group) };
+      });
+    },
+    lobby: (v: Viewer | null, group: string) => store.atomic(async (tx) => { await openGrant(tx, v, group); return lobbyOf(tx, v!, group); }),
+    choose: (v: Viewer | null, group: string, member: string) => store.atomic(async (tx) => {
+      const g = await openGrant(tx, v, group);
+      found((await tx.group(group))?.members.find((m) => m.id === member && m.active), NO_MEMBER);
+      await tx.saveGrant({ ...g, member });
+      return lobbyOf(tx, v!, group);
+    }),
+    /** Quitar el grupo de la lista propia. No cambia nada para los demás. */
+    leave: (v: Viewer | null, group: string) => store.atomic(async (tx) => {
+      await openGrant(tx, v, group); rule(!(await isOwner(tx, v!, group)), 'Has creado este grupo: no puedes quitarlo de tu lista');
+      await tx.deleteGrant(v!.subject, group); return { ok: true };
+    }),
+    invitation: (v: Viewer | null, group: string) => store.atomic(async (tx) => { await openGrant(tx, v, group); return { password: (await tx.gate(group))!.password }; }),
+    /** Contraseña nueva. Con `closeSessions`, todos los demás tienen que volver a entrar con ella; se recuerda quién era cada uno. */
+    renewPassword: (v: Viewer | null, group: string, { closeSessions }: { closeSessions: boolean }) => store.atomic(async (tx) => {
+      await onlyOwner(tx, v, group);
+      const password = newPassword(vault.int);
+      await tx.saveGate({ group, owner: v!.user!.id, password });
+      if (closeSessions) for (const g of await tx.grantsIn(group)) if (g.subject !== v!.subject) await tx.saveGrant({ ...g, open: false });
+      return { password };
+    }),
+
+    // Administración
+    admin: (v: Viewer | null) => { if (account(v).role !== 'admin') throw new ForbiddenError('Solo para administradores'); },
+    overview: () => store.atomic(async (tx) => ({ registrationOpen: await registrationOpen(tx), users: (await tx.users()).map((u) => ({ ...publicUser(u), disabled: u.disabled, createdAt: u.createdAt })) })),
+    setRegistration: (open: boolean) => store.atomic(async (tx) => { await tx.saveSetting(REGISTRATION, open); return { registrationOpen: open }; }),
+    async editUser(v: Viewer, id: string, input: { disabled?: boolean | undefined; password?: string | undefined }) {
+      const passwordHash = input.password === undefined ? null : await vault.hash(input.password);
+      return store.atomic(async (tx) => {
+        const u = found(await tx.user(id), 'Esa cuenta no existe');
+        rule(!input.disabled || id !== v.user!.id, 'No puedes desactivar tu propia cuenta');
+        await tx.saveUser({ ...u, disabled: input.disabled ?? u.disabled, passwordHash: passwordHash ?? u.passwordHash });
+        if (input.disabled || passwordHash) await tx.deleteSessionsOf(id);
+        return { ok: true };
+      });
+    },
+    /** Crea el administrador en el primer arranque. Devuelve la contraseña si la ha tenido que inventar. */
+    async ensureAdmin(username: string, password: string): Promise<string | null> {
+      if ((await store.atomic((tx) => tx.users())).some((u) => u.role === 'admin')) return null;
+      const chosen = password || ids.next().slice(0, 12), passwordHash = await vault.hash(chosen);
+      await store.atomic((tx) => tx.saveUser({ id: ids.next(), username: username.toLowerCase(), displayName: username, passwordHash, role: 'admin', disabled: false, createdAt: clock.now() }));
+      return password ? null : chosen;
+    },
+  };
+}

@@ -19,7 +19,8 @@ const extra = object({ id, kind: oneOf('tip', 'tax', 'discount'), amount: intege
 /** Sin `shares`: entre todos, con los coeficientes del grupo. Con la lista vacía: de nadie todavía. */
 const newItem = object({ id, name, amount, shares: optional(shares) });
 
-export const newGroup = object({ id: groupId, name, currency: optional(oneOf(...CURRENCIES)), members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }), MAX_MEMBERS, 1) });
+/** `me`: cuál de los participantes es quien lo crea. */
+export const newGroup = object({ id: groupId, name, currency: optional(oneOf(...CURRENCIES)), members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }), MAX_MEMBERS, 1), me: id });
 export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)) });
 
 export const command = tagged({ id }, {
@@ -68,3 +69,29 @@ const cents = integer(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 export const balanceSheet = object({ balances: list(object({ member: id, amount: cents }), 1000), transfers: list(object({ from: id, to: id, amount: cents }), 1000) });
 export const statementOf = object({ member: id, balance: cents, lines: list(object({ expense: id, credit: cents, share: cents, net: cents }), 100_000) });
 export type Result = Infer<typeof result>;
+
+// Quién entra
+const username = text({ max: 30, pattern: /^[A-Za-z0-9._-]{3,30}$/ }), displayName = text({ min: 1, max: 40 });
+/** Sin recortar espacios: forman parte de la contraseña. */
+const secret = (min: number): Shape<string> => text({ max: 200, pattern: new RegExp(`^[^]{${min},200}$`) });
+export const credentials = object({ username: text({ max: 60 }), password: secret(0) });
+export const signup = object({ username, displayName, password: secret(8) });
+export const profile = object({ displayName: optional(displayName), password: optional(secret(8)), currentPassword: optional(secret(0)) });
+export const entry = object({ password: text({ max: 200 }) });
+export const choice = object({ member: id });
+export const newLock = object({ closeSessions: flag });
+export const userEdit = object({ disabled: optional(flag), password: optional(secret(8)) });
+export const registration = object({ registrationOpen: flag });
+const role = oneOf('admin', 'user');
+export const account = object({ id: text({ max: 64 }), username, displayName, role });
+/** `canRegister`: el registro está abierto, o ha entrado en algún grupo como invitado. */
+export const sessionInfo = object({ user: nullable(account), canRegister: flag });
+/** Lo que se ve al entrar en un grupo. `taken`: otra persona ya ha dicho ser ese participante. */
+export const lobby = object({ id: groupId, name, me: nullable(id), owner: flag, members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), taken: flag }), MAX_MEMBERS) });
+export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, people: integer(0, MAX_MEMBERS), balance: cents }), 1000) });
+export const invitation = object({ password: text({ max: 200 }) });
+export const adminView = object({ registrationOpen: flag, users: list(object({ id: text({ max: 64 }), username, displayName, role, disabled: flag, createdAt: when }), 10_000) });
+export const done = object({ ok: flag });
+export type Signup = Infer<typeof signup>;
+export type Lobby = Infer<typeof lobby>;
+export type Account = Infer<typeof account>;

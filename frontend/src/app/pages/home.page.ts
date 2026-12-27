@@ -1,9 +1,31 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { money } from '@core/domain/money';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { get } from '../core/api';
+import { Session } from '../core/session';
+import { Toast } from '../core/toast';
+import { Icon } from '../ui/icon';
+import { Standing } from '../ui/standing';
+import { Topbar } from '../ui/topbar';
 
+interface Row { id: string; name: string; currency: string; me: string | null; people: number; balance: number; }
 @Component({
-  selector: 'page-home', changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<main class="page"><img src="favicon.svg" alt="" width="72" height="72"><h1>Ogacount</h1><p class="muted">Gastos compartidos: cada uno se apunta a lo suyo.</p><p class="small muted">En construcción. Debes <span class="num">{{ zero }}</span>.</p></main>`,
-  styles: `main{min-height:100dvh;align-content:center;justify-items:center;text-align:center;padding-block:2rem}`,
+  selector: 'page-home', imports: [RouterLink, Icon, Topbar, Standing], changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `@if (groups(); as l) {
+    @if (l.length || s.user()) {
+      <ui-topbar heading="Mis grupos">@if (s.user()) { <a class="btn ghost icon" routerLink="/cuenta" aria-label="Mi cuenta"><ui-icon name="user"/></a> } @else { <a class="btn ghost" routerLink="/entrar">Entrar</a> }</ui-topbar>
+      <main class="page">
+        @if (l.length) { <ul class="list">@for (g of l; track g.id) { <li><a class="panel" [routerLink]="['/g', g.id]"><span class="grow"><b class="name">{{ g.name }}</b><span class="small muted">{{ g.people }} {{ g.people === 1 ? 'persona' : 'personas' }}</span></span>@if (g.me) { <ui-standing [amount]="g.balance" [currency]="g.currency"/> } @else { <span class="small muted">Falta decir quién eres</span> }<ui-icon name="next"/></a></li> }</ul> }
+        @else { <section class="panel"><h2>Aún no estás en ningún grupo</h2><p class="muted">Abre el enlace que te hayan pasado. Se quedará guardado aquí.</p></section> }
+        @if (!s.user()) { <p class="small muted">Tus grupos se guardan solo en este dispositivo. <a routerLink="/entrar" [queryParams]="{ nueva: 1 }">Crea una cuenta</a> para tenerlos en todos.</p> }
+      </main>
+    } @else {
+      <main class="hero"><img src="favicon.svg" alt="" width="72" height="72"><h1>Ogacount</h1><p class="lead">Gastos compartidos: cada uno se apunta a lo suyo.</p>
+        <a class="btn primary" routerLink="/entrar">Entrar con mi cuenta</a><p class="muted">¿Te han pasado un enlace? Ábrelo: no hace falta tener cuenta.</p></main>
+    } }`,
+  styles: `.list{list-style:none;padding:0;display:grid;gap:.8rem} a.panel{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .9rem;color:var(--text);text-decoration:none} .grow{display:grid;flex:1 1 9rem} .name{font-size:1.1rem;overflow-wrap:anywhere}
+    .hero{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-content:center;justify-items:center;text-align:center;padding:2rem 1rem} .hero h1{font-size:min(2.6rem,13vw)} .lead{font-size:1.15rem;max-width:22rem} .hero .muted{max-width:22rem}`,
 })
-export class HomePage { readonly zero = money(0); }
+export class HomePage {
+  readonly s = inject(Session); private readonly toast = inject(Toast); readonly groups = signal<Row[] | null>(null);
+  constructor() { this.toast.try(async () => { await this.s.load(); this.groups.set((await get<{ groups: Row[] }>('/groups')).groups); }); }
+}

@@ -10,6 +10,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     // Solo se cree la cabecera X-Forwarded-* si llega del propio equipo o de la red interna de Docker (el túnel).
     // Un cliente no puede falsificar su IP para saltarse los límites.
     trustProxy: (env['TRUST_PROXY'] ?? '127.0.0.1/8,172.16.0.0/12').split(',').map((x) => x.trim()).filter(Boolean),
+    adminUsername: env['ADMIN_USERNAME'] || 'admin',
+    adminPassword: env['ADMIN_PASSWORD'] || '',
+    signupsPerHour: int(env['SIGNUPS_PER_HOUR'], 10),
     backupsKept: int(env['MIGRATION_BACKUPS'], 5),
   };
 }

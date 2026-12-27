@@ -8,6 +8,8 @@ services:
     container_name: ${OGC_NAME:-ogacount}
     ports: ["${OGC_PORT:-4500}:4500"]
     environment:
+      - ADMIN_USERNAME=${OGC_ADMIN_USER:-admin}
+      - ADMIN_PASSWORD=${OGC_ADMIN_PASSWORD:-}
       - TZ=${TZ:-Europe/Madrid}
     volumes: ["data:/data"]
     restart: unless-stopped

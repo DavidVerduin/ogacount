@@ -7,3 +7,8 @@ export class ConflictError extends Error {
   constructor(message: string, clashes: Clash[] = []) { super(message); this.clashes = clashes; }
 }
 export function found<T>(v: T | null | undefined, message: string): T { if (v === null || v === undefined) throw new NotFoundError(message); return v; }
+/** No se sabe quién es, o no ha entrado en ese grupo. */
+export class AccessError extends Error {}
+/** Se sabe quién es, pero no puede. */
+export class ForbiddenError extends Error {}
+export class TooManyError extends Error {}

@@ -1,8 +1,13 @@
-import type { Store, Tx } from '../../../../core/application/ports.ts';
+import type { Gate, Grant, Session, Store, Tx, User } from '../../../../core/application/ports.ts';
 import type { Db, Row } from './db.ts';
 
 const one = (r: Row | undefined) => (r ? JSON.parse(r['data']) : null);
 const many = (l: Row[]) => l.map((r) => JSON.parse(r['data']));
+
+const user = (r: Row | undefined): User | null => (r ? { id: r['id'], username: r['username'], displayName: r['display_name'], passwordHash: r['password_hash'], role: r['role'], disabled: r['disabled'] === 1, createdAt: r['created_at'] } : null);
+const session = (r: Row | undefined): Session | null => (r ? { id: r['id'], digest: r['digest'], user: r['user_id'], expiresAt: r['expires_at'] } : null);
+const grant = (r: Row): Grant => ({ subject: r['subject'], group: r['group_id'], member: r['member'], open: r['open'] === 1 });
+const gate = (r: Row | undefined): Gate | null => (r ? { group: r['group_id'], owner: r['owner'], password: r['password'] } : null);
 
 /** Puerto `Store` sobre SQLite. */
 export function sqliteStore(db: Db): Store {
@@ -17,6 +22,29 @@ export function sqliteStore(db: Db): Store {
       ? db.all('SELECT data FROM changes WHERE group_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?', g, before, limit)
       : db.all('SELECT data FROM changes WHERE group_id = ? AND expense_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?', g, expense, before, limit)),
     addChange: async (g, c) => void db.run('INSERT INTO changes VALUES (?,?,?,?,?)', g, c.seq, c.id, c.expense, JSON.stringify(c)),
+
+    user: async (id) => user(db.get('SELECT * FROM users WHERE id = ?', id)),
+    userByName: async (n) => user(db.get('SELECT * FROM users WHERE username = ?', n)),
+    users: async () => db.all('SELECT * FROM users ORDER BY created_at, rowid').map((r) => user(r)!),
+    saveUser: async (u) => void db.run(`INSERT INTO users VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT (id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name, password_hash = excluded.password_hash, role = excluded.role, disabled = excluded.disabled`,
+      u.id, u.username, u.displayName, u.passwordHash, u.role, Number(u.disabled), u.createdAt),
+    session: async (d) => session(db.get('SELECT * FROM sessions WHERE digest = ?', d)),
+    saveSession: async (s) => void db.run('INSERT INTO sessions VALUES (?,?,?,?) ON CONFLICT (digest) DO UPDATE SET expires_at = excluded.expires_at', s.digest, s.id, s.user, s.expiresAt),
+    deleteSession: async (d) => void db.run('DELETE FROM sessions WHERE digest = ?', d),
+    deleteSessionsOf: async (u) => void db.run('DELETE FROM sessions WHERE user_id = ?', u),
+    purgeSessions: async (now) => {
+      if (db.run('DELETE FROM sessions WHERE expires_at <= ?', now).changes) db.run("DELETE FROM grants WHERE subject LIKE 's:%' AND substr(subject, 3) NOT IN (SELECT id FROM sessions)");
+    },
+    grant: async (s, g) => db.all('SELECT * FROM grants WHERE subject = ? AND group_id = ?', s, g).map(grant)[0] ?? null,
+    grantsOf: async (s) => db.all('SELECT * FROM grants WHERE subject = ?', s).map(grant),
+    grantsIn: async (g) => db.all('SELECT * FROM grants WHERE group_id = ?', g).map(grant),
+    saveGrant: async (g) => void db.run('INSERT INTO grants VALUES (?,?,?,?) ON CONFLICT (subject, group_id) DO UPDATE SET member = excluded.member, open = excluded.open', g.subject, g.group, g.member, Number(g.open)),
+    deleteGrant: async (s, g) => void db.run('DELETE FROM grants WHERE subject = ? AND group_id = ?', s, g),
+    gate: async (g) => gate(db.get('SELECT * FROM gates WHERE group_id = ?', g)),
+    saveGate: async (g) => void db.run('INSERT INTO gates VALUES (?,?,?) ON CONFLICT (group_id) DO UPDATE SET owner = excluded.owner, password = excluded.password', g.group, g.owner, g.password),
+    setting: async (k) => { const r = db.get('SELECT value FROM settings WHERE key = ?', k); return r ? JSON.parse(r['value']) : null; },
+    saveSetting: async (k, v) => void db.run('INSERT INTO settings VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v)),
   };
   return { atomic: (fn) => db.tx(() => fn(tx)) };
 }
