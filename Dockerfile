@@ -1,0 +1,32 @@
+# Interfaz Angular
+FROM node:22-bookworm-slim AS web
+WORKDIR /repo/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY core/ /repo/core/
+COPY frontend/ ./
+RUN npm run build
+
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app/backend
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
+# Node ejecuta el TypeScript del servidor directamente: no hay paso de compilación.
+FROM node:22-bookworm-slim AS runtime
+ENV NODE_ENV=production PORT=4500 DATA_DIR=/data STATIC_DIR=/app/web
+WORKDIR /app/backend
+COPY --from=deps /app/backend/node_modules ./node_modules
+COPY backend/package.json ./
+COPY backend/src ./src
+COPY backend/migrations ./migrations
+COPY core/package.json /app/core/
+COPY core/domain /app/core/domain
+COPY core/application /app/core/application
+COPY --from=web /repo/frontend/dist/frontend/browser /app/web
+RUN mkdir -p /data && chown node:node /data
+USER node
+VOLUME ["/data"]
+EXPOSE 4500
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.ts"]

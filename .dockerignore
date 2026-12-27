@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/data
+**/.angular
+**/dist
+core/test
+backend/test
+frontend/e2e
+**/test-results
+docs
+wiki
+scripts

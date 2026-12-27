@@ -1,0 +1,15 @@
+{
+  "name": "ogacount-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "tsc -p .",
+    "test": "node --test --test-timeout=300000 --experimental-test-coverage --test-coverage-include=domain/** --test-coverage-include=application/** --test-coverage-lines=95 --test-coverage-functions=95 --test-coverage-branches=95 test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "fast-check": "^4.0.0",
+    "typescript": "~6.0.2"
+  }
+}
