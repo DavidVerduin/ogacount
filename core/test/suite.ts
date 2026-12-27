@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Command, Result } from '../application/contract.ts';
 import { ConflictError, NotFoundError } from '../application/errors.ts';
-import { groupService } from '../application/groups.ts';
-import type { Actor, Change, ExpenseRecord, Store } from '../application/ports.ts';
+import { buildGroup, groupService } from '../application/groups.ts';
+import type { Actor, Change, ExpenseRecord, Store, User } from '../application/ports.ts';
 import { RuleError } from '../domain/rule.ts';
 
 export const GROUP = 'grupo-de-prueba-0000001', ANA: Actor = { id: 'ana', name: 'Ana', member: 'ana' }, LUIS: Actor = { id: 'luis', name: 'Luis', member: 'luis' };
@@ -15,7 +15,7 @@ const pause = () => new Promise<void>((r) => { setTimeout(r, 5); });
 export async function scene(store: Store, weights: [number, number, number] = [1, 1, 1]) {
   let now = 1000, n = 0; const seen: [string, number][] = [];
   const app = groupService({ store, clock: { now: () => ++now }, publisher: { changed: (g, seq) => { seen.push([g, seq]); } } });
-  await app.create(ANA, { id: GROUP, name: 'Piso', members: ['ana', 'luis', 'marta'].map((id, i) => ({ id, name: id[0]!.toUpperCase() + id.slice(1), weight: weights[i]! })) });
+  await store.atomic((tx) => tx.saveGroup(buildGroup({ id: GROUP, name: 'Piso', members: ['ana', 'luis', 'marta'].map((id, i) => ({ id, name: id[0]!.toUpperCase() + id.slice(1), weight: weights[i]! })) }, 1000)));
   const run = (c: Body, actor = ANA): Promise<Result> => app.execute(GROUP, actor, { id: `c${++n}`, ...c } as Command);
   const dinner = (id = 'cena') => run({ type: 'expense.create', expense: { id, title: 'Cena', date: '2026-12-27', payers: [{ member: 'ana', amount: null }], items: [{ id: `${id}-vino`, name: 'Vino', amount: 1800, shares: [] }, { id: `${id}-carne`, name: 'Carne', amount: 1300, shares: [] }] } });
   const expense = async (id = 'cena') => (await app.read(GROUP)).expenses.find((e) => e.id === id)!;
@@ -54,6 +54,22 @@ export function storeSuite(name: string, open: () => Store): void {
     await assert.rejects(bad, /corte/); assert.deepEqual(await during, [0, 0]);
     const add = () => s.atomic(async (tx) => { const g = (await tx.group('a'))!; await pause(); await tx.saveGroup({ ...g, seq: g.seq + 1 }); });
     await Promise.all([add(), add(), add()]); assert.equal((await s.atomic((tx) => tx.group('a')))!.seq, 3);
+  });
+
+  it('cuentas, sesiones, permisos y ajustes', async () => {
+    const s = open(), user = (id: string, createdAt = 1): User => ({ id, username: `n-${id}`, displayName: 'Ñ', passwordHash: 'x', role: 'user', disabled: false, createdAt });
+    const session = (id: string, u: string | null, expiresAt = 100) => ({ id, digest: `d-${id}`, user: u, expiresAt }), grant = (subject: string, g: string, member: string | null = null, open = true) => ({ subject, group: g, member, open });
+    await s.atomic(async (tx) => {
+      await tx.saveGroup(group('a')); await tx.saveGroup(group('b')); await tx.saveUser(user('1', 5)); await tx.saveUser(user('2', 6)); await tx.saveUser({ ...user('1', 5), disabled: true, role: 'admin' });
+      assert.deepEqual((await tx.users()).map((u) => [u.id, u.disabled, u.role]), [['1', true, 'admin'], ['2', false, 'user']]); assert.deepEqual(await tx.userByName('n-2'), user('2', 6)); assert.deepEqual(await tx.user('2'), user('2', 6)); assert.equal(await tx.user('9'), null); assert.equal(await tx.userByName('9'), null);
+      for (const x of [session('s1', '1'), session('s2', '1'), session('s3', null), session('s4', null, 10), session('s5', '2')]) await tx.saveSession(x); await tx.saveSession(session('s5', '2', 200)); assert.deepEqual(await tx.session('d-s5'), session('s5', '2', 200)); assert.deepEqual(await tx.session('d-s3'), session('s3', null)); assert.equal(await tx.session('no'), null);
+      for (const g of [grant('s:s3', 'a', 'ana'), grant('s:s4', 'a'), grant('u:1', 'a', null, false), grant('u:1', 'b')]) await tx.saveGrant(g); await tx.saveGrant(grant('s:s3', 'a', 'luis')); assert.deepEqual(await tx.grant('s:s3', 'a'), grant('s:s3', 'a', 'luis')); assert.deepEqual(await tx.grant('u:1', 'a'), grant('u:1', 'a', null, false)); assert.equal(await tx.grant('u:2', 'a'), null);
+      assert.deepEqual((await tx.grantsOf('u:1')).map((g) => g.group).sort(), ['a', 'b']); assert.equal((await tx.grantsIn('a')).length, 3);
+      await tx.purgeSessions(10); assert.equal(await tx.session('d-s4'), null); assert.equal(await tx.grant('s:s4', 'a'), null, 'el invitado caducado pierde su permiso'); assert.ok(await tx.grant('s:s3', 'a')); assert.ok(await tx.grant('u:1', 'a'));
+      await tx.deleteSessionsOf('1'); assert.equal(await tx.session('d-s1'), null); assert.ok(await tx.session('d-s3')); await tx.deleteSession('d-s3'); assert.equal(await tx.session('d-s3'), null); await tx.deleteGrant('u:1', 'b'); assert.equal((await tx.grantsOf('u:1')).length, 1);
+      await tx.saveGate({ group: 'a', owner: '1', password: 'x' }); await tx.saveGate({ group: 'a', owner: '1', password: 'y' }); assert.deepEqual(await tx.gate('a'), { group: 'a', owner: '1', password: 'y' }); assert.equal(await tx.gate('b'), null);
+      assert.equal(await tx.setting('k'), null); await tx.saveSetting('k', { a: 1 }); await tx.saveSetting('k', false); assert.equal(await tx.setting('k'), false);
+    });
   });
 
   it('enviar dos veces la misma orden no la aplica dos veces', async () => {

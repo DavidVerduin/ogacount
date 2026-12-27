@@ -21,5 +21,12 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Historial campo a campo:** quién, cuándo, antes y después. Se puede deshacer un cambio sin perder lo que otros hicieron más tarde; si tocaron lo mismo, la aplicación enseña los dos valores.
 - **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.
 
+## Quién puede entrar
+- Sin la contraseña no se obtiene ningún dato del grupo, ni siquiera si existe: el error es siempre el mismo. Un test lo comprueba en todas las rutas.
+- Diez intentos fallidos cada 15 minutos por origen, y cien por grupo. A quien ya había entrado no le afecta.
+- Al cambiar la contraseña, quien creó el grupo puede obligar a todos a volver a entrar.
+- La sesión va en una cookie que la página no puede leer. En la base solo se guarda un resumen de ella.
+- Administrador: se crea en el primer arranque, con su contraseña en el fichero `admin-password` del volumen de datos.
+
 ## Accesibilidad
 Cada pantalla se comprueba en cada PR: reglas WCAG 2.2 AA, contraste en los seis temas, botones de al menos 44 píxeles y texto al 200 % sin que nada se salga.

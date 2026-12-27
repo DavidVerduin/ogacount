@@ -15,13 +15,21 @@ const groupContent = ({ name, members }: Group) => ({ name, members });
 const expenseContent = ({ kind, title, date, note, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, payers, items, extras, deleted });
 const BLANK = { kind: 'expense', title: '', date: '', note: '', payers: [], items: [], extras: [], deleted: true };
 
+/** Un grupo nuevo, ya comprobado. Lo guarda quien lo crea, junto con su contraseña. */
+export function buildGroup(input: Omit<NewGroup, 'me'>, at: number): Group {
+  const group: Group = { id: input.id, name: input.name, currency: input.currency ?? 'EUR', createdAt: at, seq: 0, members: input.members.map((m) => ({ id: m.id, name: m.name, weight: m.weight ?? 1, active: true })) };
+  checkGroup(group);
+  return group;
+}
+const live = (l: ExpenseRecord[]) => l.filter((e) => !e.deleted);
+/** Saldos de un grupo. */
+export const balancesOf = async (tx: Tx, g: Group) => balances(live(await tx.expenses(g.id)), g.members.map((m) => m.id));
 interface Outcome { group: Group; expense: ExpenseRecord | null; edits: Edit[]; undoes?: string; }
 export interface GroupDeps { store: Store; clock: Clock; publisher: Publisher; }
 export type Groups = ReturnType<typeof groupService>;
 
 export function groupService({ store, clock, publisher }: GroupDeps) {
   const checked = (e: ExpenseRecord, g: Group) => { checkExpense(e, new Set(g.members.map((m) => m.id)), g.currency); return e; };
-  const live = (l: ExpenseRecord[]) => l.filter((e) => !e.deleted);
 
   async function decide(tx: Tx, group: Group, c: Command): Promise<Outcome> {
     switch (c.type) {
@@ -62,14 +70,6 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
   }
 
   return {
-    async create(_actor: Actor, input: NewGroup): Promise<Group> {
-      const group: Group = { id: input.id, name: input.name, currency: input.currency ?? 'EUR', createdAt: clock.now(), seq: 0, members: input.members.map((m) => ({ id: m.id, name: m.name, weight: m.weight ?? 1, active: true })) };
-      checkGroup(group);
-      return store.atomic(async (tx) => {
-        if (await tx.group(group.id)) throw new ConflictError('Ese grupo ya existe');
-        await tx.saveGroup(group); return group;
-      });
-    },
     /** El grupo y los gastos que han cambiado después de `since`, con los borrados: quien ya tiene el resto solo recibe lo nuevo. */
     read: (id: string, since = 0) => store.atomic(async (tx) => ({ group: found(await tx.group(id), NO_GROUP), expenses: await tx.expenses(id, since) })),
 
@@ -97,7 +97,7 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
       return { changes: l.slice(0, limit), more: l.length > limit };
     }),
     balances: (id: string) => store.atomic(async (tx) => {
-      const g = found(await tx.group(id), NO_GROUP), b = balances(live(await tx.expenses(id)), g.members.map((m) => m.id));
+      const g = found(await tx.group(id), NO_GROUP), b = await balancesOf(tx, g);
       return { balances: [...b].map(([member, amount]) => ({ member, amount })), transfers: settle(b) };
     }),
     /** «¿Por qué debo esto?»: los gastos que forman el saldo de alguien, del más reciente al más antiguo. */

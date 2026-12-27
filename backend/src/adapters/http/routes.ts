@@ -1,40 +1,72 @@
 /** Rutas de la API. De esta tabla salen las rutas reales y su descripción: no puede haber una sin la otra. */
 import type { Router } from 'express';
+import type { AccessControl, Viewer } from '../../../../core/application/access.ts';
 import * as c from '../../../../core/application/contract.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
 import type { Actor } from '../../../../core/application/ports.ts';
 import { digits, object, oneOf, optional, text, type Shape } from '../../../../core/application/shape.ts';
-import type { Access } from './access.ts';
+import { keepToken, originOf, tokenOf } from './session.ts';
 
 const MAX = Number.MAX_SAFE_INTEGER;
-interface Input { params: Record<string, string>; query: any; body: any; }
-export interface Route {
-  method: 'get' | 'post'; path: string; summary: string;
-  query?: Shape<any>; body?: Shape<any>; response: Shape<any>; status?: number;
-  /** `null`: la puede llamar cualquiera. */
-  run: ((x: Input, actor: Actor) => unknown) | null; open?: (x: Input) => unknown;
+interface Input {
+  params: Record<string, string>; query: any; body: any;
+  viewer: Viewer | null; origin: string;
+  /** Quién es dentro del grupo de la dirección. */
+  actor: Actor;
+  /** Cambia la llave de la sesión del navegador. */
+  keep(token: string | null): void;
 }
+export interface Route {
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete'; path: string; summary: string;
+  query?: Shape<any>; body?: Shape<any>; response: Shape<any>; status?: number;
+  /** Por defecto, en las rutas de un grupo hay que haber entrado en él. */
+  open?: boolean;
+  run(x: Input): unknown;
+}
+export interface RouteDeps { groups: Groups; access: AccessControl; version: string; healthy: () => void; describe: () => unknown; }
 const id = text({ max: 64 });
 
-export function routes(groups: Groups, { version, healthy, describe }: { version: string; healthy: () => void; describe: () => unknown }): Route[] {
+export function routes({ groups, access, version, healthy, describe }: RouteDeps): Route[] {
+  const G = '/groups/{group}', group = (x: Input) => x.params['group']!;
   return [
-    { method: 'get', path: '/health', summary: 'Estado del servicio', response: object({ status: oneOf('ok'), version: text({ max: 20 }) }), run: null, open: () => { healthy(); return { status: 'ok', version }; } },
-    { method: 'get', path: '/openapi.json', summary: 'Esta descripción', response: { schema: { type: 'object' }, parse: (v) => v }, run: null, open: describe },
-    { method: 'post', path: '/groups', summary: 'Crear un grupo', body: c.newGroup, response: c.group, status: 201, run: ({ body }, actor) => groups.create(actor, body) },
-    { method: 'get', path: '/groups/{group}', summary: 'El grupo y los gastos que han cambiado después de `since`', query: object({ since: optional(digits(0, MAX)) }), response: c.snapshot, run: ({ params, query }) => groups.read(params['group']!, query.since) },
-    { method: 'post', path: '/groups/{group}/commands', summary: 'Aplicar una orden. Repetirla con el mismo `id` no la aplica dos veces', body: c.command, response: c.result, run: ({ params, body }, actor) => groups.execute(params['group']!, actor, body) },
-    { method: 'get', path: '/groups/{group}/history', summary: 'Historial, del más reciente al más antiguo', query: object({ before: optional(digits(1, MAX)), expense: optional(id), limit: optional(digits(1, 100)) }), response: c.history, run: ({ params, query }) => groups.history(params['group']!, query) },
-    { method: 'get', path: '/groups/{group}/balances', summary: 'Saldos y pagos para quedar en paz', response: c.balanceSheet, run: ({ params }) => groups.balances(params['group']!) },
-    { method: 'get', path: '/groups/{group}/balances/{member}', summary: 'Los gastos que forman el saldo de alguien', response: c.statementOf, run: ({ params }) => groups.statement(params['group']!, params['member']!) },
+    { method: 'get', path: '/health', summary: 'Estado del servicio', response: object({ status: oneOf('ok'), version: text({ max: 20 }) }), run: () => { healthy(); return { status: 'ok', version }; } },
+    { method: 'get', path: '/openapi.json', summary: 'Esta descripción', response: { schema: { type: 'object' }, parse: (v) => v }, run: describe },
+
+    { method: 'get', path: '/session', summary: 'Quién ha entrado', response: c.sessionInfo, run: (x) => access.info(x.viewer) },
+    { method: 'post', path: '/session', summary: 'Entrar con una cuenta', body: c.credentials, response: c.account, run: async (x) => { const r = await access.login(x.origin, x.viewer, x.body); x.keep(r.token); return r.user; } },
+    { method: 'delete', path: '/session', summary: 'Salir', response: c.done, run: async (x) => { x.keep(null); return access.logout(x.viewer); } },
+    { method: 'post', path: '/accounts', summary: 'Crear una cuenta. Conserva los grupos en los que se había entrado sin ella', body: c.signup, response: c.account, status: 201, run: async (x) => { const r = await access.register(x.origin, x.viewer, x.body); x.keep(r.token); return r.user; } },
+    { method: 'patch', path: '/me', summary: 'Cambiar el nombre o la contraseña de la cuenta', body: c.profile, response: c.account, run: async (x) => { const r = await access.update(x.origin, x.viewer, x.body); if (r.token) x.keep(r.token); return r.user; } },
+
+    { method: 'get', path: '/groups', summary: 'Mis grupos, con mi saldo en cada uno', response: c.groupList, run: (x) => access.myGroups(x.viewer) },
+    { method: 'post', path: '/groups', summary: 'Crear un grupo. Exige cuenta', body: c.newGroup, response: c.lobby, status: 201, run: (x) => access.createGroup(x.viewer, x.body) },
+    { method: 'post', path: `${G}/enter`, summary: 'Entrar en un grupo con su contraseña', open: true, body: c.entry, response: c.lobby, run: async (x) => { const r = await access.enter(x.origin, x.viewer, group(x), x.body.password); if (r.token) x.keep(r.token); return r.lobby; } },
+    { method: 'get', path: `${G}/me`, summary: 'Quién soy en el grupo, y quiénes hay', response: c.lobby, run: (x) => access.lobby(x.viewer, group(x)) },
+    { method: 'put', path: `${G}/me`, summary: 'Decir quién soy en el grupo', body: c.choice, response: c.lobby, run: (x) => access.choose(x.viewer, group(x), x.body.member) },
+    { method: 'delete', path: `${G}/me`, summary: 'Quitar el grupo de mi lista', response: c.done, run: (x) => access.leave(x.viewer, group(x)) },
+    { method: 'get', path: `${G}/invitation`, summary: 'Contraseña para invitar a otros', response: c.invitation, run: (x) => access.invitation(x.viewer, group(x)) },
+    { method: 'post', path: `${G}/invitation`, summary: 'Contraseña nueva. Solo quien creó el grupo', body: c.newLock, response: c.invitation, run: (x) => access.renewPassword(x.viewer, group(x), x.body) },
+
+    { method: 'get', path: G, summary: 'El grupo y los gastos que han cambiado después de `since`', query: object({ since: optional(digits(0, MAX)) }), response: c.snapshot, run: (x) => groups.read(group(x), x.query.since) },
+    { method: 'post', path: `${G}/commands`, summary: 'Aplicar una orden. Repetirla con el mismo `id` no la aplica dos veces', body: c.command, response: c.result, run: (x) => groups.execute(group(x), x.actor, x.body) },
+    { method: 'get', path: `${G}/history`, summary: 'Historial, del más reciente al más antiguo', query: object({ before: optional(digits(1, MAX)), expense: optional(id), limit: optional(digits(1, 100)) }), response: c.history, run: (x) => groups.history(group(x), x.query) },
+    { method: 'get', path: `${G}/balances`, summary: 'Saldos y pagos para quedar en paz', response: c.balanceSheet, run: (x) => groups.balances(group(x)) },
+    { method: 'get', path: `${G}/balances/{member}`, summary: 'Los gastos que forman el saldo de alguien', response: c.statementOf, run: (x) => groups.statement(group(x), x.params['member']!) },
+
+    { method: 'get', path: '/admin', summary: 'Cuentas y registro', response: c.adminView, run: (x) => { access.admin(x.viewer); return access.overview(); } },
+    { method: 'put', path: '/admin/registration', summary: 'Abrir o cerrar el registro', body: c.registration, response: c.registration, run: (x) => { access.admin(x.viewer); return access.setRegistration(x.body.registrationOpen); } },
+    { method: 'patch', path: '/admin/users/{user}', summary: 'Desactivar una cuenta o ponerle otra contraseña', body: c.userEdit, response: c.done, run: (x) => { access.admin(x.viewer); return access.editUser(x.viewer!, x.params['user']!, x.body); } },
   ];
 }
 
-export function mount(router: Router, list: readonly Route[], access: Access): void {
+const NOBODY: Actor = { id: '', name: '', member: null };
+export function mount(router: Router, list: readonly Route[], access: AccessControl, sessionMs: number): void {
   for (const r of list) router[r.method](r.path.replace(/\{(\w+)\}/g, ':$1'), async (req, res) => {
-    const params = req.params as Record<string, string>;
+    const params = req.params as Record<string, string>, token = tokenOf(req), viewer = await access.viewer(token), keep = (t: string | null) => keepToken(req, res, t, sessionMs);
+    if (viewer?.renewed) keep(token);
     // Primero, quién es. Así, quien no puede entrar no aprende nada de los mensajes de error.
-    const actor = r.run ? await access(req, params['group'] ?? null) : null;
-    const input = { params, query: r.query?.parse({ ...req.query }, '') ?? {}, body: r.body?.parse(req.body, '') };
-    res.status(r.status ?? 200).json(await (actor ? r.run!(input, actor) : r.open!(input)));
+    const actor = params['group'] !== undefined && !r.open ? await access.actor(viewer, params['group']) : NOBODY;
+    const query = r.query?.parse({ ...req.query }, '') ?? {}, body = r.body?.parse(req.body, '');
+    res.status(r.status ?? 200).json(await r.run({ params, query, body, viewer, origin: originOf(req.ip), actor, keep }));
   });
 }

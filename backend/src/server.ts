@@ -1,18 +1,26 @@
 /** Composición: el único sitio donde se eligen los adaptadores. */
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { accessService } from '../../core/application/access.ts';
 import { groupService } from '../../core/application/groups.ts';
-import { closed } from './adapters/http/access.ts';
 import { createApp } from './adapters/http/app.ts';
 import { openDb } from './adapters/sqlite/db.ts';
 import { sqliteStore } from './adapters/sqlite/store.ts';
-import { systemClock } from './adapters/system/system.ts';
+import { randomIds, systemClock } from './adapters/system/system.ts';
+import { nodeVault } from './adapters/system/vault.ts';
 import { loadConfig } from './config.ts';
 
 const config = loadConfig();
 const db = openDb(path.join(config.dataDir, 'ogacount.db'), { backups: config.backupsKept });
-const groups = groupService({ store: sqliteStore(db), clock: systemClock, publisher: { changed: () => {} } });
-const server = http.createServer(createApp({ config, groups, access: closed, healthy: () => void db.get('SELECT 1') }));
+const store = sqliteStore(db), clock = systemClock;
+const groups = groupService({ store, clock, publisher: { changed: () => {} } }), access = accessService({ store, clock, ids: randomIds, vault: nodeVault, policy: { signupsPerHour: config.signupsPerHour } });
+const invented = await access.ensureAdmin(config.adminUsername, config.adminPassword);
+if (invented) {
+  fs.writeFileSync(path.join(config.dataDir, 'admin-password'), invented + '\n', { mode: 0o600 });
+  console.log('[server] administrador creado; su contraseña está en admin-password, en la carpeta de datos');
+}
+const server = http.createServer(createApp({ config, groups, access, healthy: () => void db.get('SELECT 1') }));
 server.listen(config.port, () => console.log(`[server] escuchando en el puerto ${config.port}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => {
   server.close(() => { db.close(); process.exit(0); });

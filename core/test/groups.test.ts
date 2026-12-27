@@ -7,7 +7,7 @@ import type { ExpenseRecord } from '../application/ports.ts';
 import { breakdown } from '../domain/expense.ts';
 import { RuleError } from '../domain/rule.ts';
 import { memoryStore } from './memory.ts';
-import { ANA, GROUP, LUIS, scene, storeSuite } from './suite.ts';
+import { GROUP, LUIS, scene, storeSuite } from './suite.ts';
 
 storeSuite('memoria', memoryStore);
 const RUNS = Number(process.env['FC_RUNS'] ?? 2000), start = (w?: [number, number, number]) => scene(memoryStore(), w);
@@ -74,8 +74,8 @@ test('participantes: añadir, renombrar, quitar y coeficientes', async () => {
   await t.run({ type: 'group.edit', changes: { members: [{ id: 'pau', active: false }] } }); await assert.rejects(t.run({ type: 'item.join', expense: 'e', item: 'l', member: 'pau' }), /no está en el grupo/); await assert.rejects(t.run({ type: 'group.edit', changes: { members: ['ana', 'luis', 'marta', 'eva'].map((id) => ({ id, active: false })) } }), /participar/);
   assert.equal((await t.run({ type: 'group.edit', changes: {} })).change, null);
 });
-test('el mismo grupo no se crea dos veces y el saldo se explica gasto a gasto', async () => {
-  const t = await start(); await assert.rejects(t.app.create(ANA, { id: GROUP, name: 'Otro', members: [{ id: 'a', name: 'A' }] }), ConflictError); await assert.rejects(t.app.read('nada'), NotFoundError);
+test('el saldo se explica gasto a gasto', async () => {
+  const t = await start(); await assert.rejects(t.app.read('nada'), NotFoundError);
   await t.dinner('a'); await t.dinner('b'); await t.run({ type: 'expense.everyone', expense: 'a' }); await t.run({ type: 'expense.everyone', expense: 'b' }); await t.run({ type: 'expense.edit', expense: 'a', changes: { date: '2026-12-28' } });
   const s = await t.app.statement(GROUP, 'ana'); assert.deepEqual(s.lines.map((l) => l.expense), ['a', 'b']); assert.equal(s.balance, (await t.app.balances(GROUP)).balances[0]!.amount); await t.run({ type: 'expense.edit', expense: 'a', changes: { date: '2026-12-01' } }); await t.dinner('c'); await t.run({ type: 'expense.everyone', expense: 'c' });
   assert.deepEqual((await t.app.statement(GROUP, 'luis')).lines.map((l) => l.expense), ['c', 'b', 'a']); await assert.rejects(t.app.statement(GROUP, 'nadie'), NotFoundError);

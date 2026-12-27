@@ -7,6 +7,16 @@ import type { Edit } from '../domain/patch.ts';
 export interface Clock { now(): number; }
 /** Identificadores imposibles de adivinar. */
 export interface Ids { next(): string; }
+/** Azar y resúmenes seguros. */
+export interface Vault {
+  /** Número al azar entre 0 y `max` − 1. */
+  int(max: number): number;
+  /** Resumen de una llave de sesión: en la base solo se guarda esto. */
+  digest(token: string): string;
+  hash(password: string): Promise<string>;
+  /** Con `null` tarda lo mismo y da falso: el tiempo no revela si el usuario existe. */
+  verify(password: string, hash: string | null): Promise<boolean>;
+}
 /** Avisa a quien esté mirando un grupo de que hay algo nuevo. Se llama cuando ya está guardado. */
 export interface Publisher { changed(group: string, seq: number): void; }
 
@@ -16,6 +26,14 @@ export interface Actor { id: string; name: string; member: string | null; }
 export interface ExpenseRecord extends Expense { deleted: boolean; weights: Weight[]; createdAt: number; seq: number; }
 /** Un renglón del historial. `id` es el de la orden que lo causó. `title`, el nombre del gasto en ese momento. */
 export interface Change { id: string; seq: number; at: number; actor: Actor; type: string; expense: string | null; title: string; edits: Edit[]; undoes: string | null; }
+
+export interface User { id: string; username: string; displayName: string; passwordHash: string; role: 'admin' | 'user'; disabled: boolean; createdAt: number; }
+/** Un navegador que ha entrado. `user` a `null`: invitado. */
+export interface Session { id: string; digest: string; user: string | null; expiresAt: number; }
+/** Permiso para un grupo. `subject` es una cuenta (`u:…`) o la sesión de un invitado (`s:…`). Con `open` a falso hay que volver a poner la contraseña, pero se recuerda quién era. */
+export interface Grant { subject: string; group: string; member: string | null; open: boolean; }
+/** La puerta de un grupo. La contraseña se guarda tal cual, porque hay que poder enseñarla para invitar: es aleatoria y solo protege datos que están en esta misma base. */
+export interface Gate { group: string; owner: string; password: string; }
 
 /** Lo que se puede hacer dentro de una operación. Lo que devuelve son copias: modificarlas no guarda nada. */
 export interface Tx {
@@ -29,6 +47,28 @@ export interface Tx {
   /** Del más reciente al más antiguo, anteriores a `before`. */
   changes(group: string, q: { before?: number | undefined; expense?: string | undefined; limit: number }): Promise<Change[]>;
   addChange(group: string, c: Change): Promise<void>;
+
+  user(id: string): Promise<User | null>;
+  userByName(username: string): Promise<User | null>;
+  /** Por orden de alta. */
+  users(): Promise<User[]>;
+  saveUser(u: User): Promise<void>;
+  session(digest: string): Promise<Session | null>;
+  saveSession(s: Session): Promise<void>;
+  deleteSession(digest: string): Promise<void>;
+  /** Cierra todas las de una cuenta. */
+  deleteSessionsOf(user: string): Promise<void>;
+  /** Olvida las caducadas y los permisos de sus invitados. */
+  purgeSessions(now: number): Promise<void>;
+  grant(subject: string, group: string): Promise<Grant | null>;
+  grantsOf(subject: string): Promise<Grant[]>;
+  grantsIn(group: string): Promise<Grant[]>;
+  saveGrant(g: Grant): Promise<void>;
+  deleteGrant(subject: string, group: string): Promise<void>;
+  gate(group: string): Promise<Gate | null>;
+  saveGate(g: Gate): Promise<void>;
+  setting(key: string): Promise<unknown>;
+  saveSetting(key: string, value: unknown): Promise<void>;
 }
 export interface Store {
   /** Lo que haga `fn` se guarda entero o no se guarda nada. Las operaciones van de una en una y nadie ve otra a medias. */

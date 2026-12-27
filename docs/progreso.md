@@ -6,8 +6,8 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T01 | Base: arquitectura, Docker, CI y wiki | Fusionada |
 | T02 | Dominio: reparto, saldos y liquidación | Fusionada |
 | T03 | Casos de uso, SQLite y API | Fusionada |
-| T04 | Cuentas, enlace con contraseña y elegir quién eres | Siguiente |
-| T05 | Grupos, temas y ajustes, con coeficientes | Pendiente |
+| T04 | Cuentas, enlace con contraseña y elegir quién eres | Fusionada |
+| T05 | Grupos, temas y ajustes, con coeficientes | Siguiente |
 | T06 | Gasto rápido | Pendiente |
 | T07 | Ticket por líneas | Pendiente |
 | T08 | Ticket en vivo | Pendiente |
@@ -26,5 +26,7 @@ En ese orden. El hito 4 (T14–T20 y T22) está en `plan.md`.
 - Para T13, una clave de la API de Claude y unos 10 tickets reales.
 
 ## Decisiones tomadas por defecto
-- Hasta T04 el servidor desplegado rechaza todo salvo el estado y la descripción de la API: ya está en la red y no debe haber datos abiertos.
+- La contraseña de un grupo la ve cualquiera que esté dentro, para que pueda invitar. Cambiarla, solo quien lo creó.
+- Se guarda sin cifrar en la base porque hay que poder enseñarla. Es aleatoria y solo protege datos que están en esa misma base. Las de las cuentas sí van con scrypt.
+- El registro está cerrado, salvo para quien ya ha entrado en un grupo. Se abre en Administración.
 - Crear un grupo exige cuenta; participar, no. Se puede cambiar.
