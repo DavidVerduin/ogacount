@@ -11,8 +11,8 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T06 | Gasto rápido | Fusionada |
 | T07 | Ticket por líneas | Fusionada |
 | T08 | Ticket en vivo | Fusionada |
-| T09 | Saldos y liquidar | Siguiente |
-| T10 | Historial y deshacer | Pendiente |
+| T09 | Saldos y liquidar | Fusionada |
+| T10 | Historial y deshacer | Siguiente |
 | T21 | Medición de uso | Pendiente |
 | T11 | Publicar en internet e instalar | Espera al propietario |
 | T12 | Importar de Tricount | Espera al propietario |
