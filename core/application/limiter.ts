@@ -17,3 +17,13 @@ export function limiter(clock: Clock, max: number, windowMs: number) {
     forgive(key: string): void { const l = recent(key).slice(0, -1); if (l.length) hits.set(key, l); else hits.delete(key); },
   };
 }
+
+/** Cuántas veces se puede hacer algo en cada tramo de tiempo. Solo guarda un número por clave: sirve para topes altos, que se consultan en cada petición. */
+export function budget(clock: Clock, max: number, windowMs: number): (key: string) => boolean {
+  let from = clock.now(), used = new Map<string, number>();
+  return (key) => {
+    if (clock.now() - from >= windowMs) { from = clock.now(); used = new Map(); }
+    const n = (used.get(key) ?? 0) + 1; used.set(key, n);
+    return n <= max;
+  };
+}

@@ -70,7 +70,7 @@ test('la contraseña no va en direcciones ni en registros, y el bloqueo no echa 
   const thief = s.browser(); for (let i = 0; i < 10; i++) assert.equal((await thief.post(`/groups/${G}/enter`, { password: `mala-${i}` })).status, 403); assert.equal((await thief.post(`/groups/${G}/enter`, { password: p })).status, 429); assert.equal((await luis.get(`/groups/${G}`)).status, 200); assert.ok(!JSON.stringify([lines, s.errors]).includes(p));
 });
 test('cookie de sesión: no la lee la página, no viaja a otras webs y solo es Secure por HTTPS', async (t) => {
-  const s = await start(t); await s.access.ensureAdmin('admin', CLAVE); const login = async (h = {}) => (await s.client().post('/api/v1/session', { username: 'admin', password: CLAVE }, h)).cookies[0]!;
+  const s = await start(t, { TRUST_PROXY: '127.0.0.1' }); await s.access.ensureAdmin('admin', CLAVE); const login = async (h = {}) => (await s.client().post('/api/v1/session', { username: 'admin', password: CLAVE }, h)).cookies[0]!;
   assert.match(await login(), /^ogacount_session=[\w-]{44}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=15552000$/); assert.match(await login({ 'x-forwarded-proto': 'https' }), /; Secure$/);
   const c = s.client(); await c.post('/api/v1/session', { username: 'admin', password: CLAVE }); assert.equal((await c.get('/api/v1/session')).cookies.length, 0); s.db.run('UPDATE sessions SET expires_at = ?', Date.now() + 864e5); assert.match((await c.get('/api/v1/session')).cookies[0]!, /Max-Age=15552000/, 'con uso se alarga');
   assert.equal(originOf('::ffff:10.0.0.1'), '10.0.0.1'); assert.equal(originOf('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2'); assert.equal(originOf('2001:db8::1'), '2001:db8:0:0'); assert.equal(originOf('::1'), '0:0:0:0'); assert.equal(originOf(), '');

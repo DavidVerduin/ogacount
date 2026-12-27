@@ -6,11 +6,12 @@ import type { Account, Backup, Lobby, NewGroup, Signup } from './contract.ts';
 import { AccessError, ConflictError, ForbiddenError, found, NotFoundError } from './errors.ts';
 import { balancesOf, buildGroup } from './groups.ts';
 import { limiter } from './limiter.ts';
+import { weakness } from './password.ts';
 import type { Actor, Clock, Grant, Ids, Prefs, Session, Store, Tx, User, Vault } from './ports.ts';
 import { newPassword, tidy } from './words.ts';
 
-export interface Policy { sessionMs: number; attempts: number; windowMs: number; signupsPerHour: number; }
-export const POLICY: Policy = { sessionMs: 180 * 864e5, attempts: 10, windowMs: 15 * 60_000, signupsPerHour: 10 };
+export interface Policy { sessionMs: number; attempts: number; windowMs: number; signupsPerHour: number; importsPerHour: number; }
+export const POLICY: Policy = { sessionMs: 180 * 864e5, attempts: 10, windowMs: 15 * 60_000, signupsPerHour: 10, importsPerHour: 20 };
 export interface AccessDeps { store: Store; clock: Clock; ids: Ids; vault: Vault; policy?: Partial<Policy>; }
 /** Quien hace la petición: una cuenta o un invitado. `renewed`: la sesión se ha alargado. */
 export interface Viewer { session: Session; user: User | null; subject: string; renewed: boolean; }
@@ -21,11 +22,12 @@ const NOT_IN = 'Entra con el enlace y la contraseña del grupo', NO_MEMBER = 'Es
 /** Días para recuperar un grupo borrado. */
 export const RECOVER_DAYS = 30;
 const REGISTRATION = 'registrationOpen';
+const strong = (password: string, ...names: string[]): void => { const why = weakness(password, ...names); rule(why === null, why ?? ''); };
 export const publicUser = ({ id, username, displayName, role, prefs }: User): Account => ({ id, username, displayName, role, prefs });
 
 export function accessService({ store, clock, ids, vault, policy }: AccessDeps) {
   const p = { ...POLICY, ...policy };
-  const tries = limiter(clock, p.attempts, p.windowMs), wide = limiter(clock, p.attempts * 10, p.windowMs), signups = limiter(clock, p.signupsPerHour, 3600_000);
+  const tries = limiter(clock, p.attempts, p.windowMs), wide = limiter(clock, p.attempts * 10, p.windowMs), signups = limiter(clock, p.signupsPerHour, 3600_000), imports = limiter(clock, p.importsPerHour, 3600_000);
   /** Por origen y, con más margen, por lo que se intenta abrir: un tercero no deja fuera a nadie con unos pocos fallos. */
   const attempt = (origin: string, kind: 'cuenta' | 'grupo', name: string) => {
     const near = `${origin}|${kind}`, target = `${kind}:${name}`;
@@ -107,7 +109,7 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     },
     async register(origin: string, v: Viewer | null, input: Signup) {
       if (!(await store.atomic((tx) => canRegister(tx, v)))) throw new ForbiddenError('El registro está cerrado. Puedes crear tu cuenta desde un grupo en el que hayas entrado');
-      signups.hit(origin);
+      strong(input.password, input.username, input.displayName); signups.hit(origin);
       const passwordHash = await vault.hash(input.password), username = input.username.toLowerCase();
       return store.atomic(async (tx) => {
         if (await tx.userByName(username)) throw new ConflictError('Ese nombre de usuario ya existe');
@@ -123,7 +125,7 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
       if (input.password !== undefined) {
         const forgive = attempt(origin, 'cuenta', now.username);
         if (!(await vault.verify(input.currentPassword ?? '', now.passwordHash))) throw new ForbiddenError('La contraseña actual no es correcta');
-        forgive(); passwordHash = await vault.hash(input.password);
+        forgive(); strong(input.password, now.username, now.displayName); passwordHash = await vault.hash(input.password);
       }
       return store.atomic(async (tx) => {
         const saved = found(await tx.user(now.id), SIGN_IN), user = { ...saved, displayName: input.displayName ?? saved.displayName, passwordHash, prefs: { ...saved.prefs, ...input.prefs } };
@@ -140,6 +142,8 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
       rule(group.members.some((m) => m.id === me), 'Indica quién eres tú');
       return own(tx, v!, user, group, me, async () => {});
     }),
+    /** Antes de leer el fichero: puede ser grande y comprobarlo cuesta, así que hace falta cuenta y hay un tope. */
+    startImport: (v: Viewer | null): void => imports.hit(account(v).id),
     /** Un grupo a partir de una copia. Es de quien la importa, con contraseña nueva. Si alguien se llama igual, se da por hecho que es esa persona. */
     importGroup: async (v: Viewer | null, { id, file }: { id: string; file: Backup }): Promise<Lobby> => {
       const user = account(v), { group, expenses, changes } = unpack(file, id), me = group.members.filter((m) => m.active && fold(m.name) === fold(user.displayName))[0]?.id ?? null;
@@ -204,6 +208,7 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     overview: () => store.atomic(async (tx) => ({ registrationOpen: await registrationOpen(tx), users: (await tx.users()).map((u) => ({ ...publicUser(u), disabled: u.disabled, createdAt: u.createdAt })) })),
     setRegistration: (open: boolean) => store.atomic(async (tx) => { await tx.saveSetting(REGISTRATION, open); return { registrationOpen: open }; }),
     async editUser(v: Viewer, id: string, input: { disabled?: boolean | undefined; password?: string | undefined }) {
+      if (input.password !== undefined) { const u = await store.atomic((tx) => tx.user(id)); strong(input.password, ...(u ? [u.username, u.displayName] : [])); }
       const passwordHash = input.password === undefined ? null : await vault.hash(input.password);
       return store.atomic(async (tx) => {
         const u = found(await tx.user(id), 'Esa cuenta no existe');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fc from 'fast-check';
-import { unpack } from '../application/backup.ts';
+import { MAX_WORK, unpack } from '../application/backup.ts';
 import { backup, type Backup } from '../application/contract.ts';
 import { toCsv } from '../application/csv.ts';
 import { NotFoundError } from '../application/errors.ts';
@@ -45,6 +45,12 @@ test('un historial manipulado no cuela nada: se conserva hasta donde cuadra', as
   assert.deepEqual(ids(tamper(2, [{ path: ['members', 'ana'], before: null, after: file.group.members[0] }, { path: ['members', 'luis', 'name'], before: 'marta', after: 'Luis' }])), [1, 2, 4], 'un grupo que no se admite'); assert.deepEqual(ids({ ...file, changes: [...file.changes, file.changes[3]!] }), [3, 4], 'uno repetido'); assert.deepEqual(ids({ ...file, changes: file.changes.map((c) => ({ ...c, expense: 'otro' })) }), []);
   // Al deshacer se usa lo recalculado, no lo que trajera el fichero.
   const lie = unpack(tamper(3, [{ path: ['title'], before: 'Dos', after: 'Tres' }, { path: ['note'], before: '', after: '' }]), COPY); assert.deepEqual(lie.changes.at(-1)!.edits, [{ path: ['title'], before: 'Dos', after: 'Tres' }]);
+});
+test('un historial hecho para tener ocupado el servidor se corta a tiempo, y se conserva lo más reciente', async () => {
+  const good = trip(await (await start()).app.backup(GROUP)), e = good.expenses[0]!, shares = good.group.members.map((m) => ({ member: m.id, mode: 'weight' as const, value: 1 })), items = Array.from({ length: 200 }, (_, i) => ({ id: `i${i}`, name: 'x'.repeat(80), amount: 100, shares })), name = (i: number) => (i % 2 ? 'a' : 'b');
+  const changes = Array.from({ length: 4000 }, (_, i) => ({ id: `c${i}`, seq: i + 2, at: 1, actor: { id: 'u:', name: 'a', member: null }, type: 'expense.edit', expense: e.id, title: 'x', edits: [{ path: ['title'], before: name(i), after: name(i + 1) }], undoes: null })), big = { ...e, title: name(4000), items };
+  const from = performance.now(), out = unpack({ ...good, expenses: [big], changes }, COPY), ms = performance.now() - from; assert.equal(out.expenses.length, 1);
+  const each = JSON.stringify(big).length; assert.ok(out.changes.length > 100 && out.changes.length <= MAX_WORK / (each * 0.8), String(out.changes.length)); assert.equal(out.changes.at(-1)!.id, 'c3999'); assert.ok(ms < 10_000, `${Math.round(ms)} ms`);
 });
 test('el número de cambio sigue donde estaba, aunque el fichero diga otro', async () => { const file = trip(await (await start()).app.backup(GROUP)); assert.equal(unpack({ ...file, group: { ...file.group, seq: 0 } }, COPY).group.seq, 1); assert.equal(unpack({ ...file, group: { ...file.group, seq: 9 } }, COPY).group.seq, 9); });
 

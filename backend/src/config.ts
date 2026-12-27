@@ -7,13 +7,20 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: int(env['PORT'], 4500),
     dataDir: env['DATA_DIR'] || './data',
     staticDir: env['STATIC_DIR'] || '../frontend/dist/frontend/browser',
-    // Solo se cree la cabecera X-Forwarded-* si llega del propio equipo o de la red interna de Docker (el túnel).
-    // Un cliente no puede falsificar su IP para saltarse los límites.
-    trustProxy: (env['TRUST_PROXY'] ?? '127.0.0.1/8,172.16.0.0/12').split(',').map((x) => x.trim()).filter(Boolean),
+    /** Entrada aparte para el túnel de internet. Sin ella no se abre. No se publica en la red: solo debe llegar a ella el túnel. */
+    publicPort: int(env['PUBLIC_PORT'], 0),
+    // De quién se cree la cabecera X-Forwarded-*. Por defecto, de nadie: quien pudiera falsificar su dirección se saltaría los límites.
+    trustProxy: (env['TRUST_PROXY'] ?? '').split(',').map((x) => x.trim()).filter(Boolean),
     adminUsername: env['ADMIN_USERNAME'] || 'admin',
     adminPassword: env['ADMIN_PASSWORD'] || '',
     signupsPerHour: int(env['SIGNUPS_PER_HOUR'], 10),
     usagePerHour: int(env['USAGE_PER_HOUR'], 120),
+    /** Por dirección de origen. En un restaurante, toda la mesa puede compartir la misma. */
+    requestsPerMinute: int(env['REQUESTS_PER_MINUTE'], 3000),
+    /** Cambios por persona. */
+    writesPerMinute: int(env['WRITES_PER_MINUTE'], 240),
+    /** La base no crece más: que nadie pueda llenar el disco del servidor. */
+    maxDbMb: int(env['MAX_DB_MB'], 1024),
     backupsKept: int(env['MIGRATION_BACKUPS'], 5),
   };
 }

@@ -33,6 +33,6 @@ test('sirve la interfaz en cualquier ruta que no sea de la API', async (t) => {
   assert.equal((await c.get('/falta.js')).status, 404); assert.equal((await c.get('/')).headers.get('cache-control'), 'no-cache');
 });
 test('configuración, reloj e identificadores', () => {
-  const c = loadConfig({ PORT: 'x', TRUST_PROXY: ' 10.1.0.0/16, ' }); assert.equal(c.port, 4500); assert.deepEqual(c.trustProxy, ['10.1.0.0/16']); assert.equal(loadConfig({ PORT: '81' }).port, 81);
+  const c = loadConfig({ PORT: 'x', TRUST_PROXY: ' 10.1.0.0/16, ' }); assert.equal(c.port, 4500); assert.deepEqual(c.trustProxy, ['10.1.0.0/16']); assert.equal(loadConfig({ PORT: '81' }).port, 81); assert.deepEqual(loadConfig({}).trustProxy, [], 'por defecto no se fía de nadie'); assert.equal(loadConfig({}).publicPort, 0);
   assert.ok(Math.abs(systemClock.now() - Date.now()) < 1000); assert.match(randomIds.next(), /^[\w-]{22}$/); assert.notEqual(randomIds.next(), randomIds.next());
 });

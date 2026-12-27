@@ -1,6 +1,7 @@
 /** Rutas de la API. De esta tabla salen las rutas reales y su descripción: no puede haber una sin la otra. */
 import type { Router } from 'express';
 import type { AccessControl, Viewer } from '../../../../core/application/access.ts';
+import { ForbiddenError, TooManyError } from '../../../../core/application/errors.ts';
 import * as c from '../../../../core/application/contract.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
 import type { Live } from '../../../../core/application/live.ts';
@@ -8,7 +9,7 @@ import type { Actor } from '../../../../core/application/ports.ts';
 import { digits, object, oneOf, optional, text, type Shape } from '../../../../core/application/shape.ts';
 import { usageReport, type UsageControl } from '../../../../core/application/usage.ts';
 import { keepToken, originOf, tokenOf } from './session.ts';
-import { openChannel, type Channel } from './stream.ts';
+import { channels, type Channel } from './stream.ts';
 
 const MAX = Number.MAX_SAFE_INTEGER;
 interface Input {
@@ -30,6 +31,8 @@ export interface Route {
   stream?: boolean;
   /** Admite un fichero entero, y por eso exige cuenta antes de leerlo. */
   upload?: boolean;
+  /** Solo desde la red de casa: por la entrada de internet no se atiende, ni con la contraseña de quien administra. */
+  local?: boolean;
   run(x: Input): unknown;
 }
 export interface RouteDeps { groups: Groups; live: Live; access: AccessControl; usage: UsageControl; version: string; healthy: () => void; describe: () => unknown; }
@@ -73,21 +76,27 @@ export function routes({ groups, live, access, usage, version, healthy, describe
 
     { method: 'post', path: '/usage', summary: 'Medición de uso: recorridos, sin importes, nombres ni quién es', body: usageReport, response: c.stored, run: (x) => usage.record(x.origin, x.viewer, x.body) },
 
-    { method: 'get', path: '/admin', summary: 'Cuentas y registro', response: c.adminView, run: (x) => { access.admin(x.viewer); return access.overview(); } },
-    { method: 'put', path: '/admin/registration', summary: 'Abrir o cerrar el registro', body: c.registration, response: c.registration, run: (x) => { access.admin(x.viewer); return access.setRegistration(x.body.registrationOpen); } },
-    { method: 'patch', path: '/admin/users/{user}', summary: 'Desactivar una cuenta o ponerle otra contraseña', body: c.userEdit, response: c.done, run: (x) => { access.admin(x.viewer); return access.editUser(x.viewer!, x.params['user']!, x.body); } },
+    { method: 'get', path: '/admin', local: true, summary: 'Cuentas y registro', response: c.adminView, run: (x) => { access.admin(x.viewer); return access.overview(); } },
+    { method: 'put', path: '/admin/registration', local: true, summary: 'Abrir o cerrar el registro', body: c.registration, response: c.registration, run: (x) => { access.admin(x.viewer); return access.setRegistration(x.body.registrationOpen); } },
+    { method: 'patch', path: '/admin/users/{user}', local: true, summary: 'Desactivar una cuenta o ponerle otra contraseña', body: c.userEdit, response: c.done, run: (x) => { access.admin(x.viewer); return access.editUser(x.viewer!, x.params['user']!, x.body); } },
   ];
 }
 
 const NOBODY: Actor = { id: '', name: '', member: null };
-export function mount(router: Router, list: readonly Route[], access: AccessControl, sessionMs: number, pingMs?: number): void {
+/** `remote`: es la entrada de internet. `mayWrite`: si esa persona puede hacer otro cambio ya. */
+export interface MountOptions { sessionMs: number; remote: boolean; mayWrite(subject: string): boolean; pingMs?: number | undefined; }
+export function mount(router: Router, list: readonly Route[], access: AccessControl, { sessionMs, remote, mayWrite, pingMs }: MountOptions): void {
+  const open = channels();
   for (const r of list) router[r.method](r.path.replace(/\{(\w+)\}/g, ':$1'), async (req, res) => {
-    const params = req.params as Record<string, string>, token = tokenOf(req), viewer = await access.viewer(token), keep = (t: string | null) => keepToken(req, res, t, sessionMs);
+    res.locals['route'] = `${r.method.toUpperCase()} ${r.path}`; // la dirección real lleva el enlace del grupo: al registro solo va esto
+    if (r.local && remote) throw new ForbiddenError('La administración solo funciona desde la red de casa');
+    const params = req.params as Record<string, string>, token = tokenOf(req, remote), viewer = await access.viewer(token), keep = (t: string | null) => keepToken(req, res, t, sessionMs, remote);
+    if (viewer && r.method !== 'get' && !mayWrite(viewer.subject)) throw new TooManyError('Vas demasiado deprisa. Espera un minuto');
     if (viewer?.renewed) keep(token);
     // Primero, quién es. Así, quien no puede entrar no aprende nada de los mensajes de error.
     const actor = params['group'] !== undefined && !r.open ? await access.actor(viewer, params['group']) : NOBODY;
     const query = r.query?.parse({ ...req.query }, '') ?? {}, body = r.body?.parse(req.body, '');
-    const listen = () => openChannel(res, () => access.allowed(token, params['group']!), pingMs), out = await r.run({ params, query, body, viewer, origin: originOf(req.ip), actor, keep, listen });
+    const listen = () => open(viewer!.subject, res, () => access.allowed(token, params['group']!), pingMs), out = await r.run({ params, query, body, viewer, origin: originOf(req.ip), actor, keep, listen });
     if (!r.stream) res.status(r.status ?? 200).json(out);
   });
 }

@@ -31,15 +31,19 @@ export function unpack(file: Backup, id: string): Contents {
   return { group, expenses: file.expenses, changes: history(file, group) };
 }
 
+/** Cuánto se trabaja como mucho para comprobar un historial, en caracteres recorridos: alrededor de un segundo. Un historial normal de 10.000 cambios cabe. */
+export const MAX_WORK = 10_000_000;
 /**
  * El historial se recorre hacia atrás desde lo que hay hoy, y cada paso tiene que dar algo válido. Las diferencias se vuelven a calcular:
  * de las que trae el fichero no se guarda ninguna. En cuanto algo no cuadra se descarta lo anterior; los gastos no se pierden por eso.
+ * Cada paso recorre el gasto entero: un fichero preparado para eso tendría ocupado el servidor varios minutos. Pasado `MAX_WORK`, lo anterior también se descarta.
  */
 function history(file: Backup, group: Group): Change[] {
-  const all = new Map(file.expenses.map((e) => [e.id, e])), now = new Map<string | null, object>([[null, groupContent(group)], ...file.expenses.map((e) => [e.id, expenseContent(e)] as const)]), out: Change[] = [], seen = new Set<string | number>();
+  const all = new Map(file.expenses.map((e) => [e.id, e])), now = new Map<string | null, object>([[null, groupContent(group)], ...file.expenses.map((e) => [e.id, expenseContent(e)] as const)]), out: Change[] = [], seen = new Set<string | number>(); let work = 0;
   const valid = (of: string | null, state: object) => { if (of === null) checkGroup(c.group.parse({ ...group, ...state }, '')); else if (!same(state, BLANK)) c.expense.parse({ ...all.get(of), ...state }, ''); };
   for (const x of [...file.changes].sort((a, b) => b.seq - a.seq)) {
     const state = now.get(x.expense); if (!state || seen.has(x.id) || seen.has(x.seq)) { now.delete(x.expense); continue; }
+    if ((work += JSON.stringify(state).length) > MAX_WORK) break;
     try {
       const { state: before, clashes } = revert(state, x.edits); valid(x.expense, before); const edits = diff(before, state); if (clashes.length || !edits.length) { now.delete(x.expense); continue; }
       out.push({ ...nameless(x), edits }); seen.add(x.id).add(x.seq); now.set(x.expense, before);

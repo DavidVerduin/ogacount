@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { accessService } from '../application/access.ts';
 import { AccessError, ConflictError, ForbiddenError, NotFoundError, TooManyError } from '../application/errors.ts';
 import { groupService } from '../application/groups.ts';
-import { limiter } from '../application/limiter.ts';
+import { budget, limiter } from '../application/limiter.ts';
+import { MIN_PASSWORD, weakness } from '../application/password.ts';
 import type { Vault } from '../application/ports.ts';
 import { newPassword, tidy, WORDS } from '../application/words.ts';
 import { RuleError } from '../domain/rule.ts';
@@ -98,4 +99,21 @@ test('las contraseñas de grupo se dictan bien y se perdona cómo se escriben', 
 });
 test('el límite olvida lo antiguo', () => {
   let now = 0; const l = limiter({ now: () => now }, 2, 60_000); l.hit('a'); now = 30_000; l.hit('a'); assert.throws(() => l.hit('a'), /dentro de 1 min/); now = 61_000; l.hit('a'); assert.throws(() => l.hit('a')); l.forgive('a'); l.hit('a'); l.hit('b'); l.forgive('b'); l.forgive('b'); for (let i = 0; i < 10_001; i++) l.hit(`k${i}`); now = 200_000; l.hit('z'); l.hit('a'); l.hit('a'); assert.throws(() => l.hit('a'));
+});
+test('el tope por tramo deja pasar justo lo que dice, por separado para cada uno, y empieza de nuevo', () => {
+  let now = 0; const ok = budget({ now: () => now }, 2, 1000); assert.deepEqual([ok('a'), ok('a'), ok('a'), ok('b')], [true, true, false, true]); now = 999; assert.equal(ok('a'), false); now = 1000; assert.equal(ok('a'), true);
+});
+test('contraseñas: se rechazan las que se prueban primero, también disfrazadas, y las que son el nombre', () => {
+  assert.match(weakness('a'.repeat(MIN_PASSWORD - 1))!, /al menos 10/);
+  for (const p of ['password123', 'P@ssw0rd2026', 'contraseña1', 'Contraseña!!', '1234567890', '0987654321', 'qwertyuiop', 'poiuytrewq', 'aaaaaaaaaaaa', 'abababababab', '12qwerty3456', 'realmadrid1902', 'tequieromucho', '2026barcelona', 'ogacount2026', '19841984198']) assert.match(weakness(p, 'luis')!, /primeras que se prueban/, p);
+  for (const p of ['luisgarcia', 'LuisGarcia1!', '2026luis2026', 'Lúis-lúis-99']) assert.match(weakness(p, 'luis', 'Luis García')!, /tu nombre/, p);
+  for (const p of ['clave-larga', 'mesa tigre luna', 'tR7#kd92Lm', 'luis-come-tarta-de-limon', 'la password de casa']) assert.equal(weakness(p, 'luis', 'Li'), null, p);
+});
+test('una contraseña floja no entra por ningún sitio: ni al crear la cuenta, ni al cambiarla, ni si la pone quien administra', async () => {
+  const s = await scene(), v = await s.as(s.ana), weak = (p: Promise<unknown>, re = /primeras/) => assert.rejects(p, (e) => e instanceof RuleError && re.test(e.message));
+  await weak(s.app.register(HERE, null, { username: 'eva', displayName: 'Eva', password: 'password123' })); await weak(s.app.update(HERE, v, { password: 'qwertyuiop', currentPassword: 'clave-larga' })); await assert.rejects(s.app.update(HERE, v, { password: 'qwertyuiop', currentPassword: 'mala' }), ForbiddenError);
+  const admin = await s.as((await s.app.login(HERE, null, { username: 'admin', password: 'clave-admin' })).token), id = (await s.app.overview()).users.find((u) => u.username === 'ana')!.id; await weak(s.app.editUser(admin!, id, { password: 'ana-2026-99' }), /tu nombre/); assert.ok(await s.as(s.ana), 'su sesión sigue');
+});
+test('importar tiene un tope por cuenta y hora, y sin cuenta no se empieza', async () => {
+  const s = await scene(), v = await s.as(s.ana), eva = await s.as(await s.reg('eva')); assert.throws(() => s.app.startImport(null), AccessError); for (let i = 0; i < 20; i++) s.app.startImport(v); assert.throws(() => s.app.startImport(v), TooManyError); s.app.startImport(eva); s.wait(3600_001); s.app.startImport(v);
 });
