@@ -39,13 +39,19 @@ def problems(new, old, today, times=published, urgent=URGENT):
     return out
 
 
+def fetch_main(root=ROOT):
+    """Trae main. En el CI basta con lo último; en una copia completa, pedir solo eso le recortaría el historial."""
+    short = subprocess.run(['git', 'rev-parse', '--is-shallow-repository'], cwd=root, check=True, capture_output=True, text=True).stdout.strip() == 'true'
+    subprocess.run(['git', 'fetch', '-q', *(['--depth', '1'] if short else []), 'origin', 'main'], cwd=root, check=True)
+
+
 def on_main(path):
     r = subprocess.run(['git', 'show', f'FETCH_HEAD:{path}'], cwd=ROOT, capture_output=True, text=True)
     return json.loads(r.stdout) if r.returncode == 0 else {}
 
 
 def main():
-    subprocess.run(['git', 'fetch', '-q', '--depth', '1', 'origin', 'main'], cwd=ROOT, check=True)
+    fetch_main()
     bad = []
     for part in PARTS:
         path = f'{part}/package-lock.json'

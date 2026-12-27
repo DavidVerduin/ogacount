@@ -1,5 +1,5 @@
 """La cadena con la que se construye Ogacount: nada sin versión exacta y nada que se ejecute al instalar. Por qué: docs/seguridad.md."""
-import datetime, json, pathlib, re, sys, unittest
+import datetime, json, pathlib, re, subprocess, sys, tempfile, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -64,6 +64,17 @@ class Fresh(unittest.TestCase):
     def test_sin_huella(self): self.assertIn('sin huella', self.check(lock(integrity=None))[0])
 
     def test_urgente(self): self.assertEqual(self.check(lock(), when='2026-06-19T00:00:00Z', urgent={'@s/a@1.0.0': 'arreglo'}), [])
+
+
+class History(unittest.TestCase):
+    def test_no_recorta_la_copia_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            git = lambda *a, at=tmp: subprocess.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@example.org', *a], cwd=at, check=True, capture_output=True, text=True).stdout.strip()
+            git('init', '-q', '-b', 'main', 'origen'); origin = f'{tmp}/origen'
+            for n in range(3): git('commit', '-q', '--allow-empty', '-m', str(n), at=origin)
+            for name, extra, commits in (('completa', [], '3'), ('recortada', ['--depth', '1'], '1')): # la segunda es como la del CI
+                git('clone', '-q', *extra, f'file://{origin}', name); deps.fetch_main(f'{tmp}/{name}')
+                self.assertEqual(git('rev-list', '--count', 'FETCH_HEAD', at=f'{tmp}/{name}'), commits, name)
 
 
 if __name__ == '__main__': unittest.main()
