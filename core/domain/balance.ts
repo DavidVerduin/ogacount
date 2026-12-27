@@ -9,16 +9,29 @@ export function balances(expenses: readonly Expense[], members: readonly string[
   return out;
 }
 
-/** Un renglón de «¿Por qué debo esto?»: lo que ese gasto suma o resta al saldo. `share` es lo consumido; `credit`, lo que se le reconoce por haber pagado. */
-export interface StatementLine { expense: string; credit: Cents; share: Cents; net: Cents; }
+/**
+ * Un renglón de «¿Por qué debo esto?»: lo que ese gasto suma o resta al saldo. `share` es lo consumido; `credit`, lo que se le reconoce por haber pagado.
+ * `pending`: lo que pagó y todavía no es de nadie. Lo que pagó de verdad es `credit + pending`.
+ */
+export interface StatementLine { expense: string; credit: Cents; share: Cents; net: Cents; pending: Cents; }
 /** Todos los gastos que forman el saldo de alguien. La suma de `net` es exactamente su saldo. */
 export function statement(expenses: readonly Expense[], member: string): StatementLine[] {
   return expenses.flatMap((e) => {
     const b = breakdown(e), net = b.net.get(member);
     if (net === undefined) return [];
-    const share = (e.kind === 'income' ? -1 : 1) * (b.shares.get(member) ?? 0);
-    return [{ expense: e.id, credit: net + share, share, net }];
+    const sign = e.kind === 'income' ? -1 : 1, share = sign * (b.shares.get(member) ?? 0), credit = net + share, payer = e.payers.find((p) => p.member === member);
+    return [{ expense: e.id, credit, share, net, pending: (payer ? sign * (payer.amount ?? b.total) : 0) - credit }];
   });
+}
+/** El saldo de alguien en una sola cuenta: `paid − pending − share + sent − received`. */
+export interface Account { paid: Cents; pending: Cents; share: Cents; sent: Cents; received: Cents; balance: Cents; }
+export function account(expenses: readonly Expense[], member: string): Account {
+  const transfers = new Set(expenses.filter((e) => e.kind === 'transfer').map((e) => e.id)), out: Account = { paid: 0, pending: 0, share: 0, sent: 0, received: 0, balance: 0 };
+  for (const l of statement(expenses, member)) {
+    out.balance += l.net;
+    if (transfers.has(l.expense)) { out.sent += l.credit; out.received += l.share; } else { out.paid += l.credit + l.pending; out.pending += l.pending; out.share += l.share; }
+  }
+  return out;
 }
 
 export interface Transfer { from: string; to: string; amount: Cents; }

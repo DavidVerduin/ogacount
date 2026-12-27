@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fc from 'fast-check';
-import { balances, settle, statement } from '../domain/balance.ts';
+import { account, balances, settle, statement } from '../domain/balance.ts';
 import { daysIn, isDate } from '../domain/dates.ts';
 import type { Expense } from '../domain/expense.ts';
 import { lineName, parseLine, unitsOf } from '../domain/receipt.ts';
@@ -13,13 +13,18 @@ const pay = (from: string, to: string, amount: number): Expense => ({ id: `p-${f
 test('los saldos suman cero y cada uno se explica gasto a gasto', () => {
   fc.assert(fc.property(fc.array(expense, { maxLength: 8 }), (l) => {
     const b = balances(l, MEMBERS); assert.equal(sum(b.values()), 0); assert.deepEqual([...b.keys()], MEMBERS);
-    for (const m of MEMBERS) { const s = statement(l, m); assert.equal(sum(s.map((x) => x.net)), b.get(m)); for (const x of s) assert.equal(x.credit - x.share, x.net); }
+    for (const m of MEMBERS) { const s = statement(l, m); assert.equal(sum(s.map((x) => x.net)), b.get(m)); for (const x of s) assert.equal(x.credit - x.share, x.net); const a = account(l, m); assert.equal(a.balance, b.get(m)); assert.equal(a.paid - a.pending - a.share + a.sent - a.received, a.balance); }
   }), { numRuns: RUNS / 4 });
 });
 test('un ingreso también se explica: quien lo cobra debe a los demás', () => {
   const e: Expense = { id: 'i', kind: 'income', title: 'Fianza', date: '2026-12-27', note: '', payers: [{ member: 'ana', amount: null }], items: [{ id: 'l', name: '', amount: 1000, shares: [{ member: 'ana', mode: 'weight', value: 1 }, { member: 'luis', mode: 'weight', value: 1 }] }], extras: [] };
-  assert.deepEqual(statement([e], 'ana'), [{ expense: 'i', credit: -1000, share: -500, net: -500 }]); assert.deepEqual(statement([e], 'luis'), [{ expense: 'i', credit: 0, share: -500, net: 500 }]);
-  assert.deepEqual(statement([{ ...e, kind: 'expense' }], 'ana'), [{ expense: 'i', credit: 1000, share: 500, net: 500 }]); assert.deepEqual(statement([e], 'zoe'), []);
+  assert.deepEqual(statement([e], 'ana'), [{ expense: 'i', credit: -1000, share: -500, net: -500, pending: 0 }]); assert.deepEqual(statement([e], 'luis'), [{ expense: 'i', credit: 0, share: -500, net: 500, pending: 0 }]);
+  assert.deepEqual(statement([{ ...e, kind: 'expense' }], 'ana'), [{ expense: 'i', credit: 1000, share: 500, net: 500, pending: 0 }]); assert.deepEqual(statement([e], 'zoe'), []);
+});
+test('la cuenta de alguien separa gastos, pagos y lo que pagó y aún no es de nadie', () => {
+  const one = (member: string) => [{ member, mode: 'weight' as const, value: 1 }], cena: Expense = { id: 'c', kind: 'expense', title: 'Cena', date: '2026-12-27', note: '', payers: [{ member: 'ana', amount: 2500 }], items: [{ id: 'a', name: 'Vino', amount: 1000, shares: one('luis') }, { id: 'b', name: 'Pan', amount: 600, shares: one('ana') }, { id: 'd', name: 'Agua', amount: 400, shares: [] }], extras: [] }, l = [cena, pay('luis', 'ana', 700), pay('ana', 'marta', 50)];
+  assert.deepEqual(statement(l, 'ana')[0], { expense: 'c', credit: 1600, share: 600, net: 1000, pending: 900 }, 'faltan 4,00 sin asignar y 5,00 sin anotar'); assert.deepEqual(account(l, 'ana'), { paid: 2500, pending: 900, share: 600, sent: 50, received: 700, balance: 350 });
+  assert.deepEqual(account(l, 'luis'), { paid: 0, pending: 0, share: 1000, sent: 700, received: 0, balance: -300 }); assert.deepEqual(account(l, 'zoe'), { paid: 0, pending: 0, share: 0, sent: 0, received: 0, balance: 0 }); assert.equal(statement([{ ...cena, kind: 'income' }], 'ana')[0]!.pending, -900);
 });
 test('liquidar deja a todos en paz, con pocos pagos', () => {
   fc.assert(fc.property(fc.array(expense, { maxLength: 6 }), (l) => {

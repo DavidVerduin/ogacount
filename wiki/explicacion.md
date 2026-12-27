@@ -36,6 +36,16 @@ En «Añadir gasto», pon el importe y el nombre y pulsa «Repartir por líneas�
 
 «Dejarlo en un solo importe» lo convierte en un gasto normal sin cambiar lo que le toca a nadie.
 
+## Saldos y pagos
+Arriba, en el grupo, está lo que debes o te deben. Al tocarlo se abre «Saldos».
+
+- **Para quedar en paz:** los pagos que faltan, los menos posibles. «Marcar como pagado» lo apunta; si solo te han dado una parte, cambia el importe y queda pendiente el resto.
+- **¿Por qué debo esto?** Toca a cualquiera y verás la cuenta entera: lo que pagó, lo que le tocaba y cada gasto que suma o resta.
+- **Tickets a medias:** avisa de los que tienen algo sin repartir, porque los saldos cambiarán.
+- **Enviar resumen:** un mensaje con lo que debe cada uno.
+
+Aquí solo se apuntan los pagos: el dinero lo movéis vosotros, en mano o por Bizum.
+
 ## Reparto habitual
 En los ajustes del grupo (el engranaje): a partes iguales, por porcentaje o por partes. Enseña cómo quedaría un gasto de 100. Vale para los gastos nuevos; los ya apuntados no cambian.
 

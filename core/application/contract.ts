@@ -73,7 +73,7 @@ export const liveEvent: Shape<LiveEvent> = tagged({}, { changed: { seq }, watchi
 export const history = object({ changes: list(change, 100), more: flag });
 const cents = integer(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 export const balanceSheet = object({ balances: list(object({ member: id, amount: cents }), 1000), transfers: list(object({ from: id, to: id, amount: cents }), 1000) });
-export const statementOf = object({ member: id, balance: cents, lines: list(object({ expense: id, credit: cents, share: cents, net: cents }), 100_000) });
+export const statementOf = object({ member: id, balance: cents, lines: list(object({ expense: id, credit: cents, share: cents, net: cents, pending: cents }), 100_000) });
 export type Result = Infer<typeof result>;
 
 // Quién entra

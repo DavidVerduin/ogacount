@@ -34,7 +34,7 @@ const key = (l: readonly object[]) => JSON.stringify(l.map((x) => JSON.stringify
       <output class="amount num" [class.empty]="!d.amount" aria-live="polite" aria-label="Importe"><span>{{ d.amount || '0' }}</span>@if (op()) { <small>= {{ total() === null ? 'no válido' : cash(total()!) }}</small> } @else { <small>{{ symbol() }}</small> }</output>
       <input #title class="input" [value]="d.title" (input)="set({ title: $any($event.target).value })" maxlength="80" placeholder="¿Qué has pagado?" aria-label="Nombre" autocomplete="off" enterkeyhint="done">
       <div class="opts"><button class="btn" type="button" (click)="paying.open()"><span class="sr">Quién ha pagado: </span><span class="ell">{{ payer() }}</span><ui-icon name="down"/></button><label><span class="sr">Fecha</span><input class="input" type="date" [value]="d.date" (change)="setDate($any($event.target))"></label></div>
-      @if (ticket()) { <a class="btn" [routerLink]="home()">Ver las {{ record().items.length }} líneas</a> } @else { <button class="btn split" type="button" (click)="sharing.open()"><span class="sr">Cómo se reparte: </span><span class="ell grow">{{ split() }}</span><b class="num">{{ mine() }}</b><ui-icon name="down"/></button>@if (!old() || old()!.kind !== 'transfer') { <button class="btn ghost" type="button" (click)="toTicket()" [disabled]="busy()">Repartir por líneas</button> } }
+      @if (ticket()) { <a class="btn" [routerLink]="home()">Ver las {{ record().items.length }} líneas</a> } @else { <button class="btn split" type="button" (click)="sharing.open()"><span class="sr">Cómo se reparte: </span><span class="ell grow">{{ split() }}</span><b class="num">{{ mine() }}</b><ui-icon name="down"/></button><button class="btn ghost" type="button" (click)="toTicket()" [disabled]="busy()">Repartir por líneas</button> }
       @if (preview().length) { <p class="who small" aria-label="Cómo queda">@for (p of preview(); track p.name) { <span>{{ p.name }} <b class="num">{{ p.amount }}</b></span> }</p> }
       <input class="input" [value]="d.note" (input)="set({ note: $any($event.target).value })" maxlength="500" placeholder="Añadir nota" aria-label="Nota" autocomplete="off" enterkeyhint="done">
       @if (tried() && problem()) { <p class="error" role="alert">{{ problem() }}</p> }
@@ -85,6 +85,7 @@ export class ExpensePage implements OnInit {
   ngOnInit() {
     const id = this.expense(), o = id ? this.data.expense(id) : undefined;
     if (id && (!o || o.deleted)) { void this.router.navigate(['/g', this.group()], { replaceUrl: true }); return; }
+    if (o?.kind === 'transfer') { void this.router.navigate(['/g', this.group(), 'saldos'], { queryParams: { pago: id }, replaceUrl: true }); return; }
     this.old.set(o ?? null); const copy = this.copia() ? this.data.expense(this.copia()!) : undefined; this.start = o ? draftOf(o) : copy ? { ...draftOf(copy), date: today() } : this.blank();
     const saved = copy ? null : readDraft(this.group(), this.slot(), o?.seq ?? 0); this.restored.set(!!saved); this.fresh = !!(o || copy) && !saved; this.draft.set(saved ?? this.start);
   }
