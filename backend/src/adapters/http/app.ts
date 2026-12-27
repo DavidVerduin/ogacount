@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type ErrorRequestHandler, type Request } from 'express';
-import { POLICY, type AccessControl } from '../../../../core/application/access.ts';
+import { POLICY, SIGN_IN, type AccessControl } from '../../../../core/application/access.ts';
 import { AccessError, ConflictError, ForbiddenError, NotFoundError, TooManyError } from '../../../../core/application/errors.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
 import type { Live } from '../../../../core/application/live.ts';
@@ -12,6 +12,7 @@ import type { Config } from '../../config.ts';
 import { fail } from './errors.ts';
 import { openapi } from './openapi.ts';
 import { mount, routes } from './routes.ts';
+import { tokenOf } from './session.ts';
 
 const VERSION: string = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 const CSP = Object.entries({
@@ -48,10 +49,12 @@ export function createApp({ config, groups, live, access, usage, healthy, log = 
     if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req)) fail(403, 'Origen no permitido');
     next();
   });
+  const api = express.Router(), table = routes({ groups, live, access, usage, version: VERSION, healthy, describe: () => openapi(table, VERSION) });
+  // Un fichero grande solo se lee si lo envía alguien con cuenta.
+  for (const r of table.filter((x) => x.upload)) app.post(`/api/v1${r.path}`, async (req, _res, next) => { if (!(await access.viewer(tokenOf(req)))?.user) throw new AccessError(SIGN_IN); next(); }, express.json({ limit: '20mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use((req, _res, next) => { if (!req.body || typeof req.body !== 'object') req.body = {}; next(); });
 
-  const api = express.Router(), table = routes({ groups, live, access, usage, version: VERSION, healthy, describe: () => openapi(table, VERSION) });
   mount(api, table, access, POLICY.sessionMs, pingMs);
   app.use('/api/v1', api);
   app.use('/api', () => fail(404, 'No existe'));

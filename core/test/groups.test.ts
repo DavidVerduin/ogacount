@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fc from 'fast-check';
-import type { Command } from '../application/contract.ts';
 import { ConflictError, NotFoundError } from '../application/errors.ts';
 import type { ExpenseRecord } from '../application/ports.ts';
 import { breakdown } from '../domain/expense.ts';
 import { RuleError } from '../domain/rule.ts';
+import { order } from './arbitrary.ts';
 import { memoryStore } from './memory.ts';
 import { GROUP, LUIS, scene, storeSuite } from './suite.ts';
 
@@ -82,13 +82,6 @@ test('el saldo se explica gasto a gasto', async () => {
   const h = await t.app.history(GROUP, { limit: 2 }); assert.equal(h.changes.length, 2); assert.ok(h.more); assert.ok(!(await t.app.history(GROUP, { before: 3, limit: 2 })).more); assert.equal((await t.app.history(GROUP, { expense: 'c' })).changes.length, 2);
 });
 test('cualquier secuencia: los saldos suman cero y cada cambio se deshace exacto', async () => {
-  const m = fc.constantFrom('ana', 'luis', 'marta'), i = fc.constantFrom('cena-vino', 'cena-carne', 'n1', 'n2'), e = fc.constant('cena'), amount = fc.integer({ min: 1, max: 5000 });
-  const order = fc.oneof(
-    fc.record({ type: fc.constant('item.join'), expense: e, item: i, member: m }), fc.record({ type: fc.constant('item.join'), expense: e, item: i, member: m, mode: fc.constant('fixed'), value: amount }), fc.record({ type: fc.constant('item.leave'), expense: e, item: i, member: m }),
-    fc.record({ type: fc.constant('item.add'), expense: e, items: fc.tuple(fc.record({ id: i, name: fc.constant('x'), amount, shares: fc.constant([]) })) }), fc.record({ type: fc.constant('item.remove'), expense: e, item: i }), fc.record({ type: fc.constant('item.split'), expense: e, item: i, ids: fc.constant(['n1', 'n2']) }),
-    fc.record({ type: fc.constant('expense.everyone'), expense: e }), fc.record({ type: fc.constant('extra.set'), expense: e, extra: fc.record({ id: fc.constant('p'), kind: fc.constantFrom('tip', 'discount'), amount, shares: fc.constantFrom(null, [{ member: 'ana', mode: 'weight', value: 1 }]) }) }), fc.record({ type: fc.constant('extra.remove'), expense: e, extra: fc.constant('p') }),
-    fc.record({ type: fc.constant('expense.edit'), expense: e, changes: fc.record({ title: fc.constantFrom('A', 'B'), payers: m.map((member) => [{ member, amount: null }]) }) }), fc.record({ type: fc.constantFrom('expense.delete', 'expense.restore'), expense: e }),
-  ) as fc.Arbitrary<Omit<Command, 'id'>>;
   const plain = ({ seq: _, ...x }: ExpenseRecord) => x;
   await fc.assert(fc.asyncProperty(fc.array(order, { maxLength: 12 }), async (orders) => {
     const t = await start([3, 2, 1]); await t.dinner(); let made = 0;

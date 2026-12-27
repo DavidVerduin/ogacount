@@ -57,7 +57,7 @@ interface Spot { get(): unknown; set(v: unknown, index?: number): void; }
 function locate(root: object, path: readonly string[]): Spot | null {
   let cur: unknown = root, key = '';
   for (const step of path.slice(0, -1)) {
-    cur = Array.isArray(cur) ? cur.find((x: Obj) => x[key] === step) : isObj(cur) ? cur[step] : undefined;
+    cur = Array.isArray(cur) ? cur.find((x: Obj) => x[key] === step) : isObj(cur) && Object.hasOwn(cur, step) ? cur[step] : undefined; // solo lo suyo: «__proto__» no lleva a ningún sitio
     key = KEYS.get(step) ?? '';
   }
   const last = path.at(-1)!;
@@ -68,7 +68,7 @@ function locate(root: object, path: readonly string[]): Spot | null {
       set: (v, index = list.length) => { const i = find(); if (v === null) list.splice(i, i < 0 ? 0 : 1); else if (i < 0) list.splice(Math.min(index, list.length), 0, v as Obj); else list[i] = v as Obj; },
     };
   }
-  if (!isObj(cur)) return null;
+  if (!isObj(cur) || last === '__proto__') return null;
   const obj = cur;
   return { get: () => obj[last] ?? null, set: (v) => { obj[last] = v; } };
 }

@@ -7,6 +7,7 @@ import { Session } from '../core/session';
 import { Toast } from '../core/toast';
 import { IDLE, Usage, type Track } from '../core/usage';
 import { Visits } from '../core/visits';
+import { Archived } from '../ui/archived';
 import { Icon } from '../ui/icon';
 import { ExpenseList } from '../ui/expense-list';
 import { Help } from '../ui/help';
@@ -16,7 +17,7 @@ import { Topbar } from '../ui/topbar';
 type Step = 'puerta' | 'quien' | 'dentro';
 /** Un grupo. Quien llega con el enlace pone la contraseña, dice quién es y ya está dentro. */
 @Component({
-  selector: 'page-group', imports: [FormsModule, RouterLink, ExpenseList, Help, Icon, Invite, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'page-group', imports: [Archived, FormsModule, RouterLink, ExpenseList, Help, Icon, Invite, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@switch (step()) {
     @case ('puerta') { <main class="door"><img src="favicon.svg" alt="" width="64" height="64"><h1 tabindex="-1">Entrar en el grupo</h1>
       <form class="panel" (ngSubmit)="enter()"><label class="field"><span>Contraseña que te han pasado con el enlace</span><input name="p" [(ngModel)]="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cuatro palabras" required></label>
@@ -28,9 +29,9 @@ type Step = 'puerta' | 'quien' | 'dentro';
         @if (adding()) { <form (ngSubmit)="join()"><label class="field"><span>Tu nombre</span><input name="n" [(ngModel)]="name" maxlength="40" autocomplete="nickname" required></label><button class="btn primary" [disabled]="busy()">Añadirme</button></form> }
         @else { <button class="btn ghost" type="button" (click)="adding.set(true)">No estoy en la lista</button> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }</div></main> }
-    @case ('dentro') { <ui-topbar back="/" [heading]="data.group()!.name"><a class="btn ghost icon hist" [routerLink]="['/g', group(), 'historial']" [queryParams]="news() ? { desde: news()!.since } : null" (click)="visits.seen()" [attr.aria-label]="'Historial' + (news() ? ': ' + newsText() : '')"><ui-icon name="history"/>@if (news(); as n) { <span class="dot" aria-hidden="true">{{ n.count > 99 || n.more ? '99+' : n.count }}</span> }</a><a class="btn ghost icon" [routerLink]="['/g', group(), 'ajustes']" aria-label="Ajustes del grupo"><ui-icon name="settings"/></a></ui-topbar><main class="page"><ui-help/>
-      @if (alone() && data.expenses().length) { <p class="small muted">Nadie más ha entrado todavía. <a [routerLink]="['/g', group(), 'ajustes']">Invitar</a></p> } @else if (alone()) { <section class="panel"><h2>Invita a los demás</h2><ui-invite [group]="group()" [name]="data.group()!.name"/></section> }<ui-expenses/></main> }
-    @default { @if (error()) { <main class="door"><h1 tabindex="-1">No se ha podido abrir</h1><p role="alert">{{ error() }}</p><button class="btn primary" type="button" (click)="open(group())">Volver a intentarlo</button></main> } }
+    @case ('dentro') { <ui-topbar back="/" [heading]="data.group()!.name"><a class="btn ghost icon hist" [routerLink]="['/g', group(), 'historial']" [queryParams]="news() ? { desde: news()!.since } : null" (click)="visits.seen()" [attr.aria-label]="'Historial' + (news() ? ': ' + newsText() : '')"><ui-icon name="history"/>@if (news(); as n) { <span class="dot" aria-hidden="true">{{ n.count > 99 || n.more ? '99+' : n.count }}</span> }</a><a class="btn ghost icon" [routerLink]="['/g', group(), 'ajustes']" aria-label="Ajustes del grupo"><ui-icon name="settings"/></a></ui-topbar><main class="page"><ui-archived/>@if (!data.closed()) { <ui-help/> }
+      @if (data.closed()) {} @else if (alone() && data.expenses().length) { <p class="small muted">Nadie más ha entrado todavía. <a [routerLink]="['/g', group(), 'ajustes']">Invitar</a></p> } @else if (alone()) { <section class="panel"><h2>Invita a los demás</h2><ui-invite [group]="group()" [name]="data.group()!.name"/></section> }<ui-expenses/></main> }
+    @default { @if (error()) { <main class="door"><h1 tabindex="-1">No se ha podido abrir</h1><p role="alert">{{ error() }}</p><button class="btn primary" type="button" (click)="open(group())">Volver a intentarlo</button><a class="btn ghost" routerLink="/">Ir a mis grupos</a></main> } }
   }`,
   styles: `.hist{position:relative} .dot{position:absolute;top:2px;right:0;min-width:1.25rem;padding:0 .3rem;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:.75rem;font-weight:700;line-height:1.25rem;text-align:center} .door{min-height:100dvh;display:grid;gap:1rem;align-content:center;justify-content:center;justify-items:center;grid-template-columns:min(420px,calc(100vw - 2rem));padding:2rem 0} .door .panel{width:100%} h1{text-align:center;overflow-wrap:anywhere} h1:focus{outline:none} ul{list-style:none;padding:0;display:grid;gap:.6rem} li .btn{width:100%} li>.btn{text-align:left;min-height:56px;font-size:1.05rem;overflow-wrap:anywhere} form:not(.panel),.doubt{display:grid;gap:.7rem} .doubt{padding:.8rem 0 .4rem}`,
 })

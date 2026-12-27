@@ -7,7 +7,7 @@ const many = (l: Row[]) => l.map((r) => JSON.parse(r['data']));
 const user = (r: Row | undefined): User | null => (r ? { id: r['id'], username: r['username'], displayName: r['display_name'], passwordHash: r['password_hash'], role: r['role'], disabled: r['disabled'] === 1, createdAt: r['created_at'], prefs: JSON.parse(r['prefs']) } : null);
 const session = (r: Row | undefined): Session | null => (r ? { id: r['id'], digest: r['digest'], user: r['user_id'], expiresAt: r['expires_at'] } : null);
 const grant = (r: Row): Grant => ({ subject: r['subject'], group: r['group_id'], member: r['member'], open: r['open'] === 1 });
-const gate = (r: Row | undefined): Gate | null => (r ? { group: r['group_id'], owner: r['owner'], password: r['password'] } : null);
+const gate = (r: Row | undefined): Gate | null => (r ? { group: r['group_id'], owner: r['owner'], password: r['password'], deletedAt: r['deleted_at'] } : null);
 
 /** Puerto `Store` sobre SQLite. */
 export function sqliteStore(db: Db): Store {
@@ -42,7 +42,9 @@ export function sqliteStore(db: Db): Store {
     saveGrant: async (g) => void db.run('INSERT INTO grants VALUES (?,?,?,?) ON CONFLICT (subject, group_id) DO UPDATE SET member = excluded.member, open = excluded.open', g.subject, g.group, g.member, Number(g.open)),
     deleteGrant: async (s, g) => void db.run('DELETE FROM grants WHERE subject = ? AND group_id = ?', s, g),
     gate: async (g) => gate(db.get('SELECT * FROM gates WHERE group_id = ?', g)),
-    saveGate: async (g) => void db.run('INSERT INTO gates VALUES (?,?,?) ON CONFLICT (group_id) DO UPDATE SET owner = excluded.owner, password = excluded.password', g.group, g.owner, g.password),
+    saveGate: async (g) => void db.run('INSERT INTO gates VALUES (?,?,?,?) ON CONFLICT (group_id) DO UPDATE SET owner = excluded.owner, password = excluded.password, deleted_at = excluded.deleted_at', g.group, g.owner, g.password, g.deletedAt),
+    gone: async (before) => db.all('SELECT group_id FROM gates WHERE deleted_at < ?', before).map((r) => r['group_id']),
+    dropGroup: async (id) => void db.run('DELETE FROM groups WHERE id = ?', id), // lo demás cae con él
     setting: async (k) => { const r = db.get('SELECT value FROM settings WHERE key = ?', k); return r ? JSON.parse(r['value']) : null; },
     saveSetting: async (k, v) => void db.run('INSERT INTO settings VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v)),
   };

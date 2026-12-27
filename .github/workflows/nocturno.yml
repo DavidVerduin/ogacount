@@ -19,7 +19,7 @@ jobs:
     strategy: # en paralelo: todo junto tarda demasiado
       fail-fast: false
       matrix:
-        parte: ["domain/**/*.ts", "application/access.ts,application/limiter.ts,application/words.ts", "application/apply.ts,application/groups.ts,application/live.ts,application/shape.ts,application/story.ts,application/usage.ts,application/usage-queue.ts"]
+        parte: ["domain/**/*.ts", "application/access.ts,application/limiter.ts,application/words.ts", "application/apply.ts,application/groups.ts,application/live.ts,application/shape.ts,application/backup.ts,application/csv.ts,application/story.ts,application/usage.ts,application/usage-queue.ts"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

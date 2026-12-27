@@ -53,6 +53,7 @@ function narrator(edits: readonly Edit[], { members, expense, currency, day }: C
       case 'note': return ['Nota', quote, 'sin nota'];
       case 'kind': return ['Tipo', (v: Expense['kind']) => KINDS[v], ''];
       case 'deleted': return ['Estado', (v) => (v ? 'borrado' : 'sin borrar'), ''];
+      case 'archived': return ['Estado', (v) => (v ? 'archivado' : 'abierto'), ''];
       default: return ['Nombre', quote, 'sin nombre'];
     }
   }
@@ -92,6 +93,7 @@ export function tell(c: Change, cast: Cast): Story {
   const n = narrator(c.edits, cast), name = quote(c.title), flip = c.edits.find((e) => e.path[0] === 'deleted');
   if (!c.expense) {
     const added = c.edits.filter((e) => e.path[0] === 'members' && e.path.length === 2 && e.before === null).map((e) => (e.after as Member).name);
+    if (c.edits.length === 1 && c.edits[0]!.path[0] === 'archived') return { head: c.edits[0]!.after ? 'Grupo archivado' : 'Grupo abierto de nuevo', details: [] };
     return added.length === c.edits.length ? { head: `${some(added, 'Persona nueva', 'Personas nuevas')}: ${listed.format(added)}`, details: [] } : { head: c.undoes ? 'Deshecho un cambio en el grupo' : 'Cambio en el grupo', details: n.details() };
   }
   if (c.type === 'expense.create') {

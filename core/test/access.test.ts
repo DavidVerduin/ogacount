@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accessService } from '../application/access.ts';
 import { AccessError, ConflictError, ForbiddenError, NotFoundError, TooManyError } from '../application/errors.ts';
+import { groupService } from '../application/groups.ts';
 import { limiter } from '../application/limiter.ts';
 import type { Vault } from '../application/ports.ts';
 import { newPassword, tidy, WORDS } from '../application/words.ts';
@@ -59,6 +60,23 @@ test('quien solo escucha deja de poder al echarle, al salir o si se desactiva su
   const s = await scene(), luis = await s.guest('luis'), eva = await s.reg('eva'); assert.deepEqual(await Promise.all([s.ana, luis, eva, 'inventada', null].map((x) => s.app.allowed(x, G))), [true, true, false, false, false]); assert.equal(await s.app.allowed(s.ana, H), false);
   await s.app.renewPassword(await s.as(s.ana), G, { closeSessions: true }); assert.equal(await s.app.allowed(luis, G), false); assert.equal(await s.app.allowed(s.ana, G), true);
   s.wait(100 * DAY); assert.equal(await s.app.allowed(s.ana, G), true); assert.ok((await s.as(s.ana))!.renewed, 'la alarga la siguiente petición'); await s.app.logout(await s.as(s.ana)); assert.equal(await s.app.allowed(s.ana, G), false);
+});
+test('borrar un grupo: solo quien lo creó, desaparece para todos y se recupera tal cual', async () => {
+  const s = await scene(), luis = await s.guest('luis'), eva = await s.reg('eva'), own = await s.as(s.ana), gone = (t: string) => s.as(t).then((v) => assert.rejects(s.app.actor(v, G), (e) => e instanceof NotFoundError && /lo ha borrado/.test(e.message))); await s.guest(null, G, eva); const pass = await s.password();
+  await assert.rejects(s.as(luis).then((v) => s.app.deleteGroup(v, G)), ForbiddenError); await assert.rejects(s.as(eva).then((v) => s.app.deleteGroup(v, G)), ForbiddenError); await denied(s.app.deleteGroup(null, G)); assert.equal(await s.app.allowed(luis, G), true);
+  await s.app.deleteGroup(own, G); await gone(luis); await gone(s.ana); assert.equal(await s.app.allowed(luis, G), false); await denied(s.app.actor(null, G)); await assert.rejects(s.app.enter(HERE, null, G, pass), /no son correctos/); assert.deepEqual(await s.app.myGroups(await s.as(luis)), { groups: [], deleted: [] }); assert.deepEqual(await s.app.myGroups(own), { groups: [], deleted: [{ id: G, name: 'Piso', until: 1e12 + 30 * DAY }] });
+  await assert.rejects(s.make(), ConflictError, 'el mismo identificador no lo recupera'); await assert.rejects(s.app.recoverGroup(await s.as(luis), G), AccessError); await denied(s.app.recoverGroup(await s.as(eva), G)); await denied(s.app.recoverGroup(own, H));
+  s.wait(30 * DAY); assert.equal(await s.app.purgeGroups(), 0, 'el último día todavía se puede'); await s.app.recoverGroup(own, G); assert.equal((await s.app.lobby(await s.as(luis), G)).me, 'luis'); assert.equal(await s.password(), pass); s.wait(DAY); assert.equal(await s.app.purgeGroups(), 0);
+});
+test('pasado el plazo no queda nada del grupo', async () => {
+  const s = await scene(); await s.make(H); await s.app.deleteGroup(await s.as(s.ana), G); s.wait(30 * DAY + 1); assert.equal(await s.app.purgeGroups(), 1); await denied(s.app.recoverGroup(await s.as(s.ana), G)); await denied(s.app.actor(await s.as(s.ana), G));
+  await s.store.atomic(async (tx) => { assert.equal(await tx.group(G), null); assert.equal(await tx.gate(G), null); assert.deepEqual(await tx.grantsIn(G), []); assert.ok(await tx.group(H)); }); assert.deepEqual((await s.app.myGroups(await s.as(s.ana))).groups.map((g) => g.id), [H]);
+});
+test('importar una copia: exige cuenta, es de quien la trae y se dice quién es quién', async () => {
+  const s = await scene(), groups = groupService({ store: s.store, clock: { now: () => 5 }, publisher: { changed: () => {} } }), who = { id: 'u:x', name: 'Ana', member: 'ana' }; await groups.execute(G, who, { id: 'c1', type: 'expense.create', expense: { id: 'e1', title: 'Luz', date: '2026-12-01', payers: [{ member: 'ana', amount: null }], items: [{ id: 'l1', name: '', amount: 900 }] } }); const file = await groups.backup(G);
+  await assert.rejects(s.app.importGroup(null, { id: H, file }), AccessError); await assert.rejects(s.app.importGroup(await s.as(await s.guest(null)), { id: H, file }), AccessError); const luis = await s.as(await s.reg('luis')), l = await s.app.importGroup(luis, { id: H, file }); assert.equal(l.me, 'luis', 'se llama igual'); assert.ok(l.owner); assert.equal((await s.app.importGroup(luis, { id: H, file })).id, H, 'repetir el envío no falla');
+  assert.deepEqual(await groups.balances(H), await groups.balances(G)); assert.deepEqual((await groups.history(H)).changes.map((c) => c.id), ['c1']); assert.notEqual((await s.app.invitation(luis, H)).password, await s.password()); await groups.execute(H, who, { id: 'c2', type: 'change.undo', change: 'c1' }); assert.ok((await groups.read(H)).expenses[0]!.deleted); assert.ok(!(await groups.read(G)).expenses[0]!.deleted);
+  await assert.rejects(s.app.importGroup(await s.as(s.ana), { id: H, file }), ConflictError); const eva = await s.as(await s.reg('eva')); assert.equal((await s.app.importGroup(eva, { id: 'grupo-de-prueba-0000003', file })).me, null); await assert.rejects(s.app.importGroup(eva, { id: 'grupo-de-prueba-0000004', file: { ...file, expenses: [...file.expenses, ...file.expenses] } }), RuleError);
 });
 test('la sesión se alarga con el uso y caduca sin él', async () => {
   const s = await scene(); assert.ok(!(await s.as(s.ana))!.renewed); s.wait(100 * DAY); assert.ok((await s.as(s.ana))!.renewed); s.wait(170 * DAY); assert.ok(await s.as(s.ana)); s.wait(181 * DAY); assert.equal(await s.as(s.ana), null); assert.equal(await s.as('inventada'), null); assert.equal(await s.as(null), null);

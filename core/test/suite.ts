@@ -26,7 +26,7 @@ export async function scene(store: Store, weights: [number, number, number] = [1
 
 export function storeSuite(name: string, open: () => Store): void {
   const it = (what: string, fn: () => Promise<void>) => test(`${name}: ${what}`, fn);
-  const group = (id: string, seq = 0) => ({ id, name: 'Piso', currency: 'EUR', createdAt: 1, seq, members: [{ id: 'ana', name: 'Ana', weight: 1, active: true }] });
+  const group = (id: string, seq = 0) => ({ id, name: 'Piso', currency: 'EUR', createdAt: 1, seq, archived: false, members: [{ id: 'ana', name: 'Ana', weight: 1, active: true }] });
   const expense = (id: string, seq: number, title = 'Cena'): ExpenseRecord => ({ id, kind: 'expense', title, date: '2026-12-27', note: 'ñ «€» 🍷', payers: [], items: [], extras: [], deleted: false, weights: [], createdAt: 1, seq });
   const change = (seq: number, e: string | null = null): Change => ({ id: `c${seq}`, seq, at: seq, actor: ANA, type: 'x', expense: e, title: 'Cena', edits: [{ path: ['title'], before: null, after: { a: [1, null] } }], undoes: null });
 
@@ -57,6 +57,14 @@ export function storeSuite(name: string, open: () => Store): void {
     await Promise.all([add(), add(), add()]); assert.equal((await s.atomic((tx) => tx.group('a')))!.seq, 3);
   });
 
+  it('un grupo borrado se encuentra por su fecha, y al quitarlo se va todo lo suyo', async () => {
+    const s = open(), gate = (g: string, deletedAt: number | null) => ({ group: g, owner: '1', password: 'x', deletedAt });
+    await s.atomic(async (tx) => {
+      await tx.saveUser({ id: '1', username: 'n', displayName: 'N', passwordHash: 'x', role: 'user', disabled: false, createdAt: 1, prefs: {} }); for (const id of ['a', 'b', 'c']) { await tx.saveGroup(group(id)); await tx.saveExpense(id, expense('e1', 1)); await tx.addChange(id, change(1, 'e1')); await tx.saveGrant({ subject: 'u:1', group: id, member: null, open: true }); }
+      await tx.saveGate(gate('a', 10)); await tx.saveGate(gate('b', 20)); await tx.saveGate(gate('c', null)); assert.deepEqual(await tx.gate('a'), gate('a', 10)); assert.deepEqual(await tx.gone(20), ['a']); assert.deepEqual((await tx.gone(21)).sort(), ['a', 'b']); await tx.saveGate(gate('b', null)); assert.deepEqual(await tx.gone(99), ['a']);
+      await tx.dropGroup('a'); assert.equal(await tx.group('a'), null); assert.deepEqual(await tx.expenses('a'), []); assert.deepEqual(await tx.changes('a', { limit: 9 }), []); assert.equal(await tx.gate('a'), null); assert.deepEqual((await tx.grantsOf('u:1')).map((g) => g.group).sort(), ['b', 'c']); assert.equal((await tx.expenses('b')).length, 1); assert.equal((await tx.changes('c', { limit: 9 })).length, 1);
+    });
+  });
   it('cuentas, sesiones, permisos y ajustes', async () => {
     const s = open(), user = (id: string, createdAt = 1): User => ({ id, username: `n-${id}`, displayName: 'Ñ', passwordHash: 'x', role: 'user', disabled: false, createdAt, prefs: {} });
     const session = (id: string, u: string | null, expiresAt = 100) => ({ id, digest: `d-${id}`, user: u, expiresAt }), grant = (subject: string, g: string, member: string | null = null, open = true) => ({ subject, group: g, member, open });
@@ -68,7 +76,7 @@ export function storeSuite(name: string, open: () => Store): void {
       assert.deepEqual((await tx.grantsOf('u:1')).map((g) => g.group).sort(), ['a', 'b']); assert.equal((await tx.grantsIn('a')).length, 3);
       await tx.purgeSessions(10); assert.equal(await tx.session('d-s4'), null); assert.equal(await tx.grant('s:s4', 'a'), null, 'el invitado caducado pierde su permiso'); assert.ok(await tx.grant('s:s3', 'a')); assert.ok(await tx.grant('u:1', 'a'));
       await tx.deleteSessionsOf('1'); assert.equal(await tx.session('d-s1'), null); assert.ok(await tx.session('d-s3')); await tx.deleteSession('d-s3'); assert.equal(await tx.session('d-s3'), null); await tx.deleteGrant('u:1', 'b'); assert.equal((await tx.grantsOf('u:1')).length, 1);
-      await tx.saveGate({ group: 'a', owner: '1', password: 'x' }); await tx.saveGate({ group: 'a', owner: '1', password: 'y' }); assert.deepEqual(await tx.gate('a'), { group: 'a', owner: '1', password: 'y' }); assert.equal(await tx.gate('b'), null);
+      await tx.saveGate({ group: 'a', owner: '1', password: 'x', deletedAt: null }); await tx.saveGate({ group: 'a', owner: '1', password: 'y', deletedAt: null }); assert.deepEqual(await tx.gate('a'), { group: 'a', owner: '1', password: 'y', deletedAt: null }); assert.equal(await tx.gate('b'), null);
       assert.equal(await tx.setting('k'), null); await tx.saveSetting('k', { a: 1 }); await tx.saveSetting('k', false); assert.equal(await tx.setting('k'), false);
     });
   });

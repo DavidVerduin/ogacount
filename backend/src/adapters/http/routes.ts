@@ -28,6 +28,8 @@ export interface Route {
   open?: boolean;
   /** No contesta una vez, sino que va enviando avisos con la forma de `response`. */
   stream?: boolean;
+  /** Admite un fichero entero, y por eso exige cuenta antes de leerlo. */
+  upload?: boolean;
   run(x: Input): unknown;
 }
 export interface RouteDeps { groups: Groups; live: Live; access: AccessControl; usage: UsageControl; version: string; healthy: () => void; describe: () => unknown; }
@@ -47,6 +49,7 @@ export function routes({ groups, live, access, usage, version, healthy, describe
 
     { method: 'get', path: '/groups', summary: 'Mis grupos, con mi saldo en cada uno', response: c.groupList, run: (x) => access.myGroups(x.viewer) },
     { method: 'post', path: '/groups', summary: 'Crear un grupo. Exige cuenta', body: c.newGroup, response: c.lobby, status: 201, run: (x) => access.createGroup(x.viewer, x.body) },
+    { method: 'post', path: '/groups/import', summary: 'Crear un grupo a partir de una copia. Exige cuenta', upload: true, body: c.restored, response: c.lobby, status: 201, run: (x) => access.importGroup(x.viewer, x.body) },
     { method: 'post', path: `${G}/enter`, summary: 'Entrar en un grupo con su contraseña', open: true, body: c.entry, response: c.lobby, run: async (x) => { const r = await access.enter(x.origin, x.viewer, group(x), x.body.password); if (r.token) x.keep(r.token); return r.lobby; } },
     { method: 'get', path: `${G}/me`, summary: 'Quién soy en el grupo, y quiénes hay', response: c.lobby, run: (x) => access.lobby(x.viewer, group(x)) },
     { method: 'put', path: `${G}/me`, summary: 'Decir quién soy en el grupo', body: c.choice, response: c.lobby, run: (x) => access.choose(x.viewer, group(x), x.body.member) },
@@ -55,6 +58,9 @@ export function routes({ groups, live, access, usage, version, healthy, describe
     { method: 'post', path: `${G}/invitation`, summary: 'Contraseña nueva. Solo quien creó el grupo', body: c.newLock, response: c.invitation, run: (x) => access.renewPassword(x.viewer, group(x), x.body) },
 
     { method: 'get', path: G, summary: 'El grupo y los gastos que han cambiado después de `since`', query: object({ since: optional(digits(0, MAX)) }), response: c.snapshot, run: (x) => groups.read(group(x), x.query.since) },
+    { method: 'delete', path: G, summary: 'Borrar el grupo para todos. Solo quien lo creó, que puede recuperarlo durante 30 días', response: c.done, run: (x) => access.deleteGroup(x.viewer, group(x)) },
+    { method: 'post', path: `${G}/recover`, summary: 'Recuperar un grupo borrado. Solo quien lo creó', open: true, response: c.done, run: (x) => access.recoverGroup(x.viewer, group(x)) },
+    { method: 'get', path: `${G}/export`, summary: 'Copia completa: el grupo, los gastos y el historial', response: c.backup, run: (x) => groups.backup(group(x)) },
     {
       method: 'get', path: `${G}/live`, summary: 'Avisos en vivo (SSE). Con `expense`, también quién más tiene abierto ese gasto', query: object({ expense: optional(id) }), response: c.liveEvent, stream: true,
       // Primero se apunta y después dice por dónde va el grupo: así no se escapa lo que ocurra entre medias.

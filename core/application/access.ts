@@ -1,7 +1,9 @@
 /** Quién entra y en qué grupos: cuentas, invitados con contraseña y administración. */
+import { fold, type Group } from '../domain/group.ts';
 import { rule } from '../domain/rule.ts';
-import type { Account, Lobby, NewGroup, Signup } from './contract.ts';
-import { AccessError, ConflictError, ForbiddenError, found } from './errors.ts';
+import { unpack } from './backup.ts';
+import type { Account, Backup, Lobby, NewGroup, Signup } from './contract.ts';
+import { AccessError, ConflictError, ForbiddenError, found, NotFoundError } from './errors.ts';
 import { balancesOf, buildGroup } from './groups.ts';
 import { limiter } from './limiter.ts';
 import type { Actor, Clock, Grant, Ids, Prefs, Session, Store, Tx, User, Vault } from './ports.ts';
@@ -14,7 +16,10 @@ export interface AccessDeps { store: Store; clock: Clock; ids: Ids; vault: Vault
 export interface Viewer { session: Session; user: User | null; subject: string; renewed: boolean; }
 export type AccessControl = ReturnType<typeof accessService>;
 
-const SIGN_IN = 'Inicia sesión para continuar', NOT_IN = 'Entra con el enlace y la contraseña del grupo', NO_MEMBER = 'Esa persona no está en el grupo';
+export const SIGN_IN = 'Inicia sesión para continuar';
+const NOT_IN = 'Entra con el enlace y la contraseña del grupo', NO_MEMBER = 'Esa persona no está en el grupo', GONE = 'Quien creó este grupo lo ha borrado';
+/** Días para recuperar un grupo borrado. */
+export const RECOVER_DAYS = 30;
 const REGISTRATION = 'registrationOpen';
 export const publicUser = ({ id, username, displayName, role, prefs }: User): Account => ({ id, username, displayName, role, prefs });
 
@@ -55,9 +60,11 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     return { token: (await openSession(tx, user.id)).token, user: publicUser(user) };
   }
   const account = (v: Viewer | null): User => { if (!v?.user) throw new AccessError(SIGN_IN); return v.user; };
+  const isGone = async (tx: Tx, group: string) => ((await tx.gate(group))?.deletedAt ?? null) !== null;
   const openGrant = async (tx: Tx, v: Viewer | null, group: string): Promise<Grant> => {
     const g = v && (await tx.grant(v.subject, group));
     if (!g?.open) throw new AccessError(NOT_IN);
+    if (await isGone(tx, group)) throw new NotFoundError(GONE); // ya había entrado: puede saberlo
     return g;
   };
   const isOwner = async (tx: Tx, v: Viewer, group: string) => v.user !== null && (await tx.gate(group))?.owner === v.user.id;
@@ -66,13 +73,22 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     const g = found(await tx.group(group), NOT_IN), all = await tx.grantsIn(group), taken = new Set(all.filter((x) => x.open && x.subject !== v.subject).map((x) => x.member));
     return { id: g.id, name: g.name, me: all.find((x) => x.subject === v.subject)!.member, owner: await isOwner(tx, v, group), members: g.members.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name, taken: taken.has(m.id) })) };
   }
+  /** Guarda un grupo nuevo, su puerta y a quien lo crea dentro de él. */
+  async function own(tx: Tx, v: Viewer, user: User, group: Group, member: string | null, fill: () => Promise<void>): Promise<Lobby> {
+    const gate = await tx.gate(group.id);
+    if (gate) { if (gate.owner !== user.id || gate.deletedAt !== null) throw new ConflictError('Ese grupo ya existe'); return lobbyOf(tx, v, group.id); } // el mismo envío, repetido
+    await tx.saveGroup(group); await fill();
+    await tx.saveGate({ group: group.id, owner: user.id, password: newPassword(vault.int), deletedAt: null });
+    await tx.saveGrant({ subject: v.subject, group: group.id, member, open: true });
+    return lobbyOf(tx, v, group.id);
+  }
   const registrationOpen = async (tx: Tx) => (await tx.setting(REGISTRATION)) === true;
   const canRegister = async (tx: Tx, v: Viewer | null) => (await registrationOpen(tx)) || (v !== null && !v.user && (await tx.grantsOf(v.subject)).some((g) => g.open));
 
   return {
     viewer: (token: string | null) => store.atomic((tx) => viewerIn(tx, token)),
     /** Si todavía puede ver el grupo. No alarga la sesión: quien solo escucha no recibe respuestas en las que renovar la cookie. */
-    allowed: (token: string | null, group: string): Promise<boolean> => store.atomic(async (tx) => { const v = await viewerIn(tx, token, false); return v !== null && (await tx.grant(v.subject, group))?.open === true; }),
+    allowed: (token: string | null, group: string): Promise<boolean> => store.atomic(async (tx) => { const v = await viewerIn(tx, token, false); return v !== null && (await tx.grant(v.subject, group))?.open === true && !(await isGone(tx, group)); }),
     /** Quién hace un cambio en un grupo, si ha entrado. El mismo error si no existe: no se aprende nada probando enlaces. */
     actor: (v: Viewer | null, group: string): Promise<Actor> => store.atomic(async (tx) => {
       const g = await openGrant(tx, v, group), name = (await tx.group(group))?.members.find((m) => m.id === g.member)?.name;
@@ -122,27 +138,29 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     createGroup: (v: Viewer | null, { me, ...input }: NewGroup): Promise<Lobby> => store.atomic(async (tx) => {
       const user = account(v), group = buildGroup(input, clock.now());
       rule(group.members.some((m) => m.id === me), 'Indica quién eres tú');
-      const gate = await tx.gate(group.id);
-      if (gate) { if (gate.owner !== user.id) throw new ConflictError('Ese grupo ya existe'); return lobbyOf(tx, v!, group.id); } // el mismo envío, repetido
-      await tx.saveGroup(group);
-      await tx.saveGate({ group: group.id, owner: user.id, password: newPassword(vault.int) });
-      await tx.saveGrant({ subject: v!.subject, group: group.id, member: me, open: true });
-      return lobbyOf(tx, v!, group.id);
+      return own(tx, v!, user, group, me, async () => {});
     }),
+    /** Un grupo a partir de una copia. Es de quien la importa, con contraseña nueva. Si alguien se llama igual, se da por hecho que es esa persona. */
+    importGroup: async (v: Viewer | null, { id, file }: { id: string; file: Backup }): Promise<Lobby> => {
+      const user = account(v), { group, expenses, changes } = unpack(file, id), me = group.members.filter((m) => m.active && fold(m.name) === fold(user.displayName))[0]?.id ?? null;
+      return store.atomic((tx) => own(tx, v!, user, group, me, async () => { for (const e of expenses) await tx.saveExpense(id, e); for (const c of changes) await tx.addChange(id, c); }));
+    },
     myGroups: (v: Viewer | null) => store.atomic(async (tx) => {
-      const out = [];
+      const out = [], deleted = [];
       for (const { group, member } of v ? (await tx.grantsOf(v.subject)).filter((g) => g.open) : []) {
-        const g = found(await tx.group(group), NOT_IN), balance = member ? (await balancesOf(tx, g)).get(member) ?? 0 : 0;
-        out.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', me: member, owner: await isOwner(tx, v!, group), people: g.members.filter((m) => m.active).length, balance });
+        const g = found(await tx.group(group), NOT_IN), gate = await tx.gate(group);
+        if (gate?.deletedAt != null) { if (gate.owner === v!.user?.id) deleted.push({ id: g.id, name: g.name, until: gate.deletedAt + RECOVER_DAYS * 864e5 }); continue; }
+        const balance = member ? (await balancesOf(tx, g)).get(member) ?? 0 : 0;
+        out.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', me: member, owner: await isOwner(tx, v!, group), archived: g.archived, people: g.members.filter((m) => m.active).length, balance });
       }
-      return { groups: out };
+      return { groups: out, deleted };
     }),
     /** Entrar con la contraseña. Si es alguien nuevo, `token` es la llave de su sesión. */
     async enter(origin: string, v: Viewer | null, group: string, password: string): Promise<{ token: string | null; lobby: Lobby }> {
       const forgive = attempt(origin, 'grupo', group);
       return store.atomic(async (tx) => {
         const gate = await tx.gate(group), ok = vault.digest(tidy(password)) === vault.digest(gate?.password ?? '');
-        if (!gate || !ok) throw new ForbiddenError('El enlace o la contraseña no son correctos');
+        if (!gate || !ok || gate.deletedAt !== null) throw new ForbiddenError('El enlace o la contraseña no son correctos');
         forgive();
         const fresh = v ? null : await openSession(tx, null), who: Viewer = v ?? { session: fresh!.session, user: null, subject: `s:${fresh!.session.id}`, renewed: false };
         const known = await tx.grant(who.subject, group);
@@ -167,10 +185,19 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     renewPassword: (v: Viewer | null, group: string, { closeSessions }: { closeSessions: boolean }) => store.atomic(async (tx) => {
       await onlyOwner(tx, v, group);
       const password = newPassword(vault.int);
-      await tx.saveGate({ group, owner: v!.user!.id, password });
+      await tx.saveGate({ group, owner: v!.user!.id, password, deletedAt: null });
       if (closeSessions) for (const g of await tx.grantsIn(group)) if (g.subject !== v!.subject) await tx.saveGrant({ ...g, open: false });
       return { password };
     }),
+
+    /** Desaparece para todos. Quien lo creó puede recuperarlo durante un tiempo, con todos dentro como estaban. */
+    deleteGroup: (v: Viewer | null, group: string) => store.atomic(async (tx) => { await onlyOwner(tx, v, group); await tx.saveGate({ ...(await tx.gate(group))!, deletedAt: clock.now() }); return { ok: true }; }),
+    recoverGroup: (v: Viewer | null, group: string) => store.atomic(async (tx) => {
+      const gate = await tx.gate(group); if (!gate || gate.owner !== v?.user?.id) throw new AccessError(NOT_IN);
+      await tx.saveGate({ ...gate, deletedAt: null }); return { ok: true };
+    }),
+    /** Borra de verdad los grupos cuyo plazo ha pasado. Devuelve cuántos. */
+    purgeGroups: () => store.atomic(async (tx) => { const l = await tx.gone(clock.now() - RECOVER_DAYS * 864e5); for (const g of l) await tx.dropGroup(g); return l.length; }),
 
     // Administración
     admin: (v: Viewer | null) => { if (account(v).role !== 'admin') throw new ForbiddenError('Solo para administradores'); },

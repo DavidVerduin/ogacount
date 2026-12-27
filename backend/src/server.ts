@@ -25,7 +25,7 @@ if (invented) {
 }
 const server = http.createServer(createApp({ config, groups, live, access, usage, healthy: () => void db.get('SELECT 1') }));
 server.listen(config.port, () => console.log(`[server] escuchando en el puerto ${config.port}`));
-const tidy = () => usage.purge().catch((e: unknown) => console.error('[uso]', e));
+const tidy = () => Promise.all([usage.purge(), access.purgeGroups()]).then(() => db.flush()).catch((e: unknown) => console.error('[limpieza]', e));
 void tidy(); setInterval(tidy, 864e5).unref();
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => {
   server.close(() => { db.close(); process.exit(0); });

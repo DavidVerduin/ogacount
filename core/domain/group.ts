@@ -5,8 +5,8 @@ import { MAX_WEIGHT } from './split.ts';
 
 /** `weight` a cero: está en el grupo pero no entra en «Entre todos». `active` a falso: ya no participa; sus gastos se conservan. */
 export interface Member { id: string; name: string; weight: number; active: boolean; }
-/** `seq` sube con cada cambio: con él se pide solo lo nuevo. */
-export interface Group { id: string; name: string; currency: string; createdAt: number; seq: number; members: Member[]; }
+/** `seq` sube con cada cambio: con él se pide solo lo nuevo. `archived`: solo se puede consultar. */
+export interface Group { id: string; name: string; currency: string; createdAt: number; seq: number; archived: boolean; members: Member[]; }
 export interface Weight { member: string; weight: number; }
 
 export const MAX_MEMBERS = 50, MAX_MEMBER_NAME = 40;
@@ -49,3 +49,5 @@ export function partOf(weights: ReadonlyMap<string, number>): number {
 }
 /** Con qué peso se apunta alguien a una línea. Quien tiene cero en el grupo, si se apunta, cuenta como el que más. */
 export const joinWeight = (weights: ReadonlyMap<string, number>, member: string): number => weights.get(member) || Math.max(1, ...weights.values());
+/** En un grupo archivado, lo único que se puede hacer es reabrirlo. */
+export function checkOpen(g: Pick<Group, 'archived'>): void { rule(!g.archived, 'Este grupo está archivado: solo se puede consultar'); }

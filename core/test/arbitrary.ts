@@ -1,5 +1,6 @@
 /** Gastos aleatorios válidos para los tests de propiedades. */
 import fc from 'fast-check';
+import type { Command } from '../application/contract.ts';
 import type { Expense, Extra, Item } from '../domain/expense.ts';
 import type { Share } from '../domain/split.ts';
 
@@ -24,3 +25,12 @@ export const expense: fc.Arbitrary<Expense> = fc.tuple(fc.nat({ max: 6 }), fc.na
     items: fc.tuple(...Array.from({ length: ni }, (_, i) => item(`${id}-l${i}`))), extras: fc.tuple(...Array.from({ length: nx }, (_, i) => extra(`${id}-x${i}`))),
   });
 });
+
+const m = fc.constantFrom('ana', 'luis', 'marta'), i = fc.constantFrom('cena-vino', 'cena-carne', 'n1', 'n2'), e = fc.constant('cena'), amount = fc.integer({ min: 1, max: 5000 });
+/** Órdenes sobre el gasto de `scene().dinner()`. Muchas no tienen sentido, y también eso se prueba. */
+export const order = fc.oneof(
+  fc.record({ type: fc.constant('item.join'), expense: e, item: i, member: m }), fc.record({ type: fc.constant('item.join'), expense: e, item: i, member: m, mode: fc.constant('fixed'), value: amount }), fc.record({ type: fc.constant('item.leave'), expense: e, item: i, member: m }),
+  fc.record({ type: fc.constant('item.add'), expense: e, items: fc.tuple(fc.record({ id: i, name: fc.constant('x'), amount, shares: fc.constant([]) })) }), fc.record({ type: fc.constant('item.remove'), expense: e, item: i }), fc.record({ type: fc.constant('item.split'), expense: e, item: i, ids: fc.constant(['n1', 'n2']) }),
+  fc.record({ type: fc.constant('expense.everyone'), expense: e }), fc.record({ type: fc.constant('extra.set'), expense: e, extra: fc.record({ id: fc.constant('p'), kind: fc.constantFrom('tip', 'discount'), amount, shares: fc.constantFrom(null, [{ member: 'ana', mode: 'weight', value: 1 }]) }) }), fc.record({ type: fc.constant('extra.remove'), expense: e, extra: fc.constant('p') }),
+  fc.record({ type: fc.constant('expense.edit'), expense: e, changes: fc.record({ title: fc.constantFrom('A', 'B'), payers: m.map((member) => [{ member, amount: null }]) }) }), fc.record({ type: fc.constantFrom('expense.delete', 'expense.restore'), expense: e }),
+) as fc.Arbitrary<Omit<Command, 'id'>>;

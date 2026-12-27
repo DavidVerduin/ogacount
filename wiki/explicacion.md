@@ -54,6 +54,16 @@ El reloj de arriba, en el grupo, abre todo lo que ha cambiado: quién, cuándo, 
 - **Al volver a un grupo** te dice cuántos cambios han hecho los demás desde tu última visita.
 - «Ver historial», dentro de un gasto, enseña solo los suyos.
 
+## Archivar, borrar y llevarse los datos
+Al final de los ajustes del grupo:
+
+- **Hoja de cálculo:** un renglón por gasto, con lo que pagó cada uno y lo que le toca.
+- **Copia completa:** el grupo entero, con su historial. En «Crear un grupo» se puede importar, aquí o en otro Ogacount. No lleva el enlace ni la contraseña.
+- **Archivar:** el grupo se puede consultar, pero no cambiar. Sale de la lista principal y cualquiera de dentro puede reabrirlo.
+- **Borrar:** solo quien lo creó. Desaparece para todos y durante 30 días lo puede recuperar desde su lista de grupos. Después se borra del todo.
+
+Archivar y borrar avisan si todavía hay pagos pendientes.
+
 ## Reparto habitual
 En los ajustes del grupo (el engranaje): a partes iguales, por porcentaje o por partes. Enseña cómo quedaría un gasto de 100. Vale para los gastos nuevos; los ya apuntados no cambian.
 

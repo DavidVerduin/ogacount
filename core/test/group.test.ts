@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { checkGroup, joinWeight, partOf, weightsFor, weightsOf, type Group, type Member } from '../domain/group.ts';
 import { RuleError } from '../domain/rule.ts';
 
-const m = (id: string, x: Partial<Member> = {}): Member => ({ id, name: id, weight: 1, active: true, ...x }), make = (x: Partial<Group> = {}): Group => ({ id: 'g', name: 'Piso', currency: 'EUR', createdAt: 0, seq: 0, members: [m('ana'), m('luis')], ...x });
+const m = (id: string, x: Partial<Member> = {}): Member => ({ id, name: id, weight: 1, active: true, ...x }), make = (x: Partial<Group> = {}): Group => ({ id: 'g', name: 'Piso', currency: 'EUR', createdAt: 0, seq: 0, archived: false, members: [m('ana'), m('luis')], ...x });
 test('lo que un grupo no admite se explica', () => {
   const many = (n: number) => Array.from({ length: n }, (_, i) => m(`p${i}`)), bad: [Partial<Group>, RegExp][] = [
     [{ name: '  ' }, /nombre al grupo/], [{ name: 'x'.repeat(81) }, /80 caracteres/], [{ currency: 'JPY' }, /moneda/], [{ members: many(51) }, /50 personas/], [{ members: [m('a'), m('a', { name: 'b' })] }, /mismo identificador/], [{ members: [m('a', { name: ' ' })] }, /Falta el nombre/], [{ members: [m('a', { name: 'x'.repeat(41) })] }, /40 caracteres/],
