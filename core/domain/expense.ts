@@ -1,0 +1,106 @@
+/** Un gasto: lo que se pagó, dividido en líneas. Un gasto normal es un gasto de una sola línea. */
+import { isDate } from './dates.ts';
+import { isAmount, money, type Cents } from './money.ts';
+import { rule } from './rule.ts';
+import { allocate, checkShares, portion, type Portion, type Share } from './split.ts';
+
+/** Quién pagó y cuánto. `null`: todo lo que sume el gasto; solo vale con un único pagador. */
+export interface Payer { member: string; amount: Cents | null; }
+/** Cada cosa del ticket. Un importe negativo es un descuento de un producto. */
+export interface Item { id: string; name: string; amount: Cents; shares: Share[]; }
+/** Lo que va aparte de las líneas. `shares` a `null`: según lo que ha consumido cada uno. */
+export interface Extra { id: string; kind: 'tip' | 'tax' | 'discount'; amount: Cents; shares: Share[] | null; }
+/** `income`: dinero que entra al grupo y se reparte. `transfer`: alguien le paga a otro. */
+export interface Expense { id: string; kind: 'expense' | 'income' | 'transfer'; title: string; date: string; note: string; payers: Payer[]; items: Item[]; extras: Extra[]; }
+
+export const MAX_ITEMS = 200, MAX_EXTRAS = 10, MAX_NAME = 80, MAX_NOTE = 500;
+const EXTRA_NAMES = { tip: 'Propina', tax: 'Impuesto', discount: 'Descuento' } as const;
+export const extraName = (kind: Extra['kind']): string => EXTRA_NAMES[kind];
+
+const signed = (x: Extra): Cents => (x.kind === 'discount' ? -x.amount : x.amount);
+export const totalOf = (e: Pick<Expense, 'items' | 'extras'>): Cents => e.items.reduce((a, i) => a + i.amount, 0) + e.extras.reduce((a, x) => a + signed(x), 0);
+
+export interface Breakdown {
+  /** Suma de las líneas, propina, impuestos y descuentos. */
+  total: Cents;
+  /** Lo que se pagó. Si no coincide con `total`, faltan o sobran líneas. */
+  paid: Cents;
+  /** Lo que consume cada uno. */
+  shares: Map<string, Cents>;
+  /** Lo que aún no es de nadie. Mientras tanto corre a cargo de quien pagó. */
+  unassigned: Cents;
+  /** Cómo cambia el saldo de cada uno. Siempre suma cero. */
+  net: Map<string, Cents>;
+  items: Map<string, Portion>; extras: Map<string, Portion>;
+}
+
+const NOBODY = '';
+const add = (m: Map<string, Cents>, k: string, v: Cents) => m.set(k, (m.get(k) ?? 0) + v);
+
+/** Hace todas las cuentas de un gasto. Es la única función que las hace: la usan la vista previa, el servidor y los saldos. */
+export function breakdown(e: Expense): Breakdown {
+  const shares = new Map<string, Cents>(), items = new Map<string, Portion>(), extras = new Map<string, Portion>();
+  let unassigned = 0;
+  const take = (p: Portion) => { for (const [k, v] of p.shares) add(shares, k, v); unassigned += p.unassigned; return p; };
+  for (const i of e.items) items.set(i.id, take(portion(i.amount, i.shares, i.id)));
+  // Lo consumido se fija antes de sumar propinas e impuestos: el orden en que se escriben no cambia el resultado.
+  const consumed = [...shares, [NOBODY, unassigned] as [string, Cents]].filter(([, v]) => v > 0);
+  for (const x of e.extras) extras.set(x.id, take(x.shares ? portion(signed(x), x.shares, x.id) : byConsumption(signed(x), consumed, x.id)));
+
+  const total = totalOf(e), assigned = total - unassigned, sign = e.kind === 'income' ? -1 : 1, net = new Map<string, Cents>();
+  const paid = e.payers.some((p) => p.amount === null) ? total : e.payers.reduce((a, p) => a + p.amount!, 0);
+  for (const [k, v] of allocate(assigned, e.payers.map((p) => [p.member, p.amount ?? 1] as const), `${e.id}|pago`)) add(net, k, sign * v);
+  for (const [k, v] of shares) add(net, k, -sign * v);
+  return { total, paid, shares, unassigned, net, items, extras };
+}
+function byConsumption(amount: Cents, consumed: [string, Cents][], seed: string): Portion {
+  if (!consumed.length) return { shares: new Map(), unassigned: amount };
+  const shares = allocate(amount, consumed, seed), unassigned = shares.get(NOBODY) ?? 0;
+  shares.delete(NOBODY);
+  return { shares, unassigned };
+}
+
+/** Lanza `RuleError` si el gasto no se puede guardar. */
+export function checkExpense(e: Expense, members: ReadonlySet<string>, currency = 'EUR'): void {
+  const format = (c: Cents) => money(c, currency), ids = new Set<string>();
+  const id = (v: string) => { rule(!ids.has(v), 'Hay dos líneas con el mismo identificador'); ids.add(v); };
+  rule(e.title.length <= MAX_NAME, `El nombre admite ${MAX_NAME} caracteres como máximo`);
+  rule(e.title.trim(), 'Ponle un nombre al gasto');
+  rule(isDate(e.date), 'La fecha no es válida');
+  rule(e.note.length <= MAX_NOTE, `La nota admite ${MAX_NOTE} caracteres como máximo`);
+  rule(e.items.length <= MAX_ITEMS, `Un ticket admite ${MAX_ITEMS} líneas como máximo`);
+  rule(e.extras.length <= MAX_EXTRAS, 'Demasiadas propinas, impuestos o descuentos');
+  for (const i of e.items) {
+    id(i.id); const what = i.name.trim() || 'Reparto';
+    rule(i.name.length <= MAX_NAME, `El nombre de una línea admite ${MAX_NAME} caracteres como máximo`);
+    rule(isAmount(i.amount), `${what}: importe no válido`);
+    checkShares(i.shares, i.amount, members, what, format);
+  }
+  for (const x of e.extras) {
+    id(x.id); const what = extraName(x.kind);
+    rule(isAmount(x.amount) && x.amount > 0, `${what}: importe no válido`);
+    if (x.shares) checkShares(x.shares, signed(x), members, what, format);
+  }
+  const total = totalOf(e);
+  rule(isAmount(total), 'El total es demasiado grande'); rule(total >= 0, 'Los descuentos superan el total');
+  rule(e.payers.length, 'Indica quién ha pagado');
+  rule(new Set(e.payers.map((p) => p.member)).size === e.payers.length, 'Hay un pagador repetido');
+  for (const p of e.payers) {
+    rule(members.has(p.member), 'Quien paga no está en el grupo');
+    rule(p.amount === null ? e.payers.length === 1 : isAmount(p.amount) && p.amount > 0, 'Indica cuánto ha pagado cada uno');
+  }
+  if (e.kind === 'transfer') {
+    const [item] = e.items;
+    rule(e.payers.length === 1 && e.items.length === 1 && !e.extras.length && item!.shares.length === 1, 'Un pago va de una persona a otra');
+    rule(item!.shares[0]!.member !== e.payers[0]!.member, 'Nadie puede pagarse a sí mismo');
+    rule(total > 0, 'El pago debe ser mayor que cero');
+  }
+}
+
+/** Separa «3 cañas» en tres líneas de una, para que cada uno se apunte a la suya. Conserva a los apuntados. */
+export function splitUnits(item: Item, ids: readonly string[]): Item[] {
+  rule(ids.length >= 2 && ids.length <= 50, 'Se puede separar en 2 a 50 unidades');
+  rule(!item.shares.some((s) => s.mode === 'fixed'), 'Quita antes los importes fijos de la línea');
+  const amounts = [...allocate(item.amount, ids.map((id) => [id, 1] as const), item.id).values()].sort((a, b) => b - a);
+  return ids.map((id, i) => ({ id, name: item.name, amount: amounts[i]!, shares: item.shares.map((s) => ({ ...s })) }));
+}

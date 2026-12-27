@@ -1,0 +1,25 @@
+name: nocturno
+# Lo que tarda demasiado para cada PR: muchos más casos aleatorios y errores a propósito que algún test debe detectar.
+on:
+  schedule: [{cron: "41 2 * * *"}]
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  propiedades:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: npm ci && node --test --test-timeout=1800000 test/*.test.ts
+        working-directory: core
+        env: {FC_RUNS: "200000"}
+  mutacion:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: npm ci && npm run mutacion
+        working-directory: core
+        env: {FC_RUNS: "100"}
