@@ -1,0 +1,70 @@
+/** Contrato de la aplicación: las órdenes que acepta y lo que devuelve. Lo usan todos los clientes. */
+import { MAX_EXTRAS, MAX_ITEMS, MAX_NAME, MAX_NOTE } from '../domain/expense.ts';
+import { CURRENCIES, MAX_MEMBER_NAME, MAX_MEMBERS, type Group } from '../domain/group.ts';
+import { MAX_AMOUNT } from '../domain/money.ts';
+import { MAX_WEIGHT, type Share } from '../domain/split.ts';
+import type { Change, ExpenseRecord } from './ports.ts';
+import { anything, flag, integer, list, nullable, object, oneOf, optional, tagged, text, type Infer, type Shape } from './shape.ts';
+
+/** Lo crea el cliente, y así repetir un envío no duplica nada. */
+const id = text({ max: 64, pattern: /^[\w-]{1,64}$/ });
+/** Más largo que los demás: forma parte del enlace y no se debe poder adivinar. */
+const groupId = text({ max: 64, pattern: /^[\w-]{20,64}$/ });
+const date = text({ max: 10, pattern: /^\d{4}-\d{2}-\d{2}$/ }), name = text({ max: MAX_NAME }), note = text({ max: MAX_NOTE });
+const weight = integer(0, MAX_WEIGHT), kind = oneOf('expense', 'income', 'transfer'), when = integer(0, Number.MAX_SAFE_INTEGER);
+const share: Shape<Share> = object({ member: id, mode: oneOf('weight', 'fixed'), value: integer(1, MAX_AMOUNT) }), shares = list(share, MAX_MEMBERS);
+const payers = list(object({ member: id, amount: nullable(integer(1, MAX_AMOUNT)) }), MAX_MEMBERS);
+const amount = integer(-MAX_AMOUNT, MAX_AMOUNT);
+const extra = object({ id, kind: oneOf('tip', 'tax', 'discount'), amount: integer(1, MAX_AMOUNT), shares: nullable(shares) });
+/** Sin `shares`: entre todos, con los coeficientes del grupo. Con la lista vacía: de nadie todavía. */
+const newItem = object({ id, name, amount, shares: optional(shares) });
+
+export const newGroup = object({ id: groupId, name, currency: optional(oneOf(...CURRENCIES)), members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }), MAX_MEMBERS, 1) });
+export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)) });
+
+export const command = tagged({ id }, {
+  'group.edit': { changes: object({ name: optional(name), members: optional(list(object({ id, name: optional(text({ max: MAX_MEMBER_NAME })), weight: optional(weight), active: optional(flag) }), MAX_MEMBERS)) }) },
+  'member.add': { member: object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }) },
+  'expense.create': { expense: newExpense },
+  'expense.edit': { expense: id, changes: object({ kind: optional(kind), title: optional(name), date: optional(date), note: optional(note), payers: optional(payers), items: optional(list(object({ id, name: optional(name), amount: optional(amount), shares: optional(shares) }), MAX_ITEMS)) }) },
+  'expense.delete': { expense: id },
+  'expense.restore': { expense: id },
+  /** Sin `items`: las líneas que aún no tienen a nadie. */
+  'expense.everyone': { expense: id, items: optional(list(id, MAX_ITEMS)) },
+  'item.add': { expense: id, items: list(newItem, MAX_ITEMS, 1) },
+  'item.remove': { expense: id, item: id },
+  'item.split': { expense: id, item: id, ids: list(id, 50, 2) },
+  /** Sin `mode`: en proporcional, con su coeficiente. */
+  'item.join': { expense: id, item: id, member: id, mode: optional(oneOf('weight', 'fixed')), value: optional(integer(1, MAX_AMOUNT)) },
+  'item.leave': { expense: id, item: id, member: id },
+  'extra.set': { expense: id, extra },
+  'extra.remove': { expense: id, extra: id },
+  /** `force`: deshacer aunque alguien lo haya cambiado después. */
+  'change.undo': { change: id, force: optional(flag) },
+});
+export type NewGroup = Infer<typeof newGroup>;
+export type Command = Infer<typeof command>;
+export type CommandOf<T extends Command['type']> = Extract<Command, { type: T }>;
+export type GroupCommand = CommandOf<'group.edit' | 'member.add'>;
+export type ExpenseCommand = Exclude<Command, GroupCommand | CommandOf<'expense.create' | 'change.undo'>>;
+
+const seq = integer(0, Number.MAX_SAFE_INTEGER), member = object({ id, name: text({ max: MAX_MEMBER_NAME }), weight, active: flag });
+export const group: Shape<Group> = object({ id: groupId, name, currency: oneOf(...CURRENCIES), createdAt: when, seq, members: list(member, MAX_MEMBERS) });
+export const expense: Shape<ExpenseRecord> = object({
+  id, kind, title: name, date, note, payers, items: list(object({ id, name, amount, shares }), MAX_ITEMS), extras: list(extra, MAX_EXTRAS),
+  deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq,
+});
+const path = list(text({ max: 64 }), 6);
+export const clash = object({ path, expected: anything, current: anything });
+export const change: Shape<Change> = object({
+  id, seq, at: when, actor: object({ id: text({ max: 80 }), name: text({ max: 80 }), member: nullable(id) }), type: text({ max: 40 }), expense: nullable(id), title: name,
+  edits: list(object({ path, before: anything, after: anything, index: optional(integer(0, MAX_ITEMS)) }), 2000), undoes: nullable(id),
+});
+export const snapshot = object({ group, expenses: list(expense, 100_000) });
+/** `change` a `null`: ya estaba así y no se ha guardado nada. */
+export const result = object({ change: nullable(change), group, expense: nullable(expense) });
+export const history = object({ changes: list(change, 100), more: flag });
+const cents = integer(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+export const balanceSheet = object({ balances: list(object({ member: id, amount: cents }), 1000), transfers: list(object({ from: id, to: id, amount: cents }), 1000) });
+export const statementOf = object({ member: id, balance: cents, lines: list(object({ expense: id, credit: cents, share: cents, net: cents }), 100_000) });
+export type Result = Infer<typeof result>;

@@ -1,0 +1,45 @@
+/** El grupo, sus participantes y el coeficiente habitual de cada uno. */
+import { MAX_NAME } from './expense.ts';
+import { rule } from './rule.ts';
+import { MAX_WEIGHT } from './split.ts';
+
+/** `weight` a cero: está en el grupo pero no entra en «Entre todos». `active` a falso: ya no participa; sus gastos se conservan. */
+export interface Member { id: string; name: string; weight: number; active: boolean; }
+/** `seq` sube con cada cambio: con él se pide solo lo nuevo. */
+export interface Group { id: string; name: string; currency: string; createdAt: number; seq: number; members: Member[]; }
+export interface Weight { member: string; weight: number; }
+
+export const MAX_MEMBERS = 50, MAX_MEMBER_NAME = 40;
+/** Todas con dos decimales: los importes se guardan en céntimos. */
+export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'MXN', 'ARS', 'COP', 'PEN', 'BRL', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'RON', 'MAD', 'TRY', 'CAD', 'AUD', 'THB'] as const;
+
+/** «Álex» y «alex» son la misma persona para quien lee la lista. */
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+export function checkGroup(g: Group): void {
+  rule(g.name.trim(), 'Ponle un nombre al grupo');
+  rule(g.name.length <= MAX_NAME, `El nombre admite ${MAX_NAME} caracteres como máximo`);
+  rule((CURRENCIES as readonly string[]).includes(g.currency), 'Esa moneda no está disponible');
+  rule(g.members.length <= MAX_MEMBERS, `Un grupo admite ${MAX_MEMBERS} personas como máximo`);
+  const ids = new Set<string>(), names = new Set<string>();
+  for (const m of g.members) {
+    rule(!ids.has(m.id), 'Hay dos personas con el mismo identificador'); ids.add(m.id);
+    rule(m.name.trim(), 'Falta el nombre de alguien');
+    rule(m.name.length <= MAX_MEMBER_NAME, `El nombre de una persona admite ${MAX_MEMBER_NAME} caracteres como máximo`);
+    rule(Number.isSafeInteger(m.weight) && m.weight >= 0 && m.weight <= MAX_WEIGHT, `${m.name}: coeficiente no válido`);
+    if (!m.active) continue;
+    rule(!names.has(fold(m.name)), `Ya hay alguien que se llama ${m.name}`); names.add(fold(m.name));
+  }
+  rule(g.members.some((m) => m.active && m.weight > 0), 'Alguien tiene que participar en los repartos');
+}
+
+/** Coeficientes de quienes participan ahora. Cada gasto se queda con los que había al crearlo. */
+export const weightsOf = (g: Pick<Group, 'members'>): Weight[] => g.members.filter((m) => m.active).map((m) => ({ member: m.id, weight: m.weight }));
+
+/** Coeficientes que valen para un gasto: los suyos y, para quien llegó después, los del grupo. */
+export function weightsFor(g: Pick<Group, 'members'>, own: readonly Weight[]): Map<string, number> {
+  const saved = new Map(own.map((w) => [w.member, w.weight]));
+  return new Map(weightsOf(g).map((w) => [w.member, saved.get(w.member) ?? w.weight]));
+}
+/** Con qué peso se apunta alguien a una línea. Quien tiene cero en el grupo, si se apunta, cuenta como el que más. */
+export const joinWeight = (weights: ReadonlyMap<string, number>, member: string): number => weights.get(member) || Math.max(1, ...weights.values());
