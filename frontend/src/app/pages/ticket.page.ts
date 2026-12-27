@@ -81,7 +81,9 @@ export class TicketPage {
   pasted(e: ClipboardEvent) { const t = e.clipboardData?.getData('text') ?? ''; if (!t.trim().includes('\n')) return; e.preventDefault(); this.paste(t.trim()); }
   add() {
     const l = parseLine(this.amount().trim() ? `${this.name()} ${this.amount().trim().replace(/,$/, '')}` : this.name()); if (!l) { this.error.set('Escribe qué es y cuánto cuesta, como «3 cañas» y 7,50'); return; }
-    this.error.set(''); this.name.set(''); this.amount.set(''); this.what()!.nativeElement.focus(); void this.data.tap({ type: 'item.add', expense: this.expense(), items: [this.fresh(l)] });
+    const what = this.what()!.nativeElement; this.error.set(''); this.name.set(''); this.amount.set('');
+    what.value = this.price()!.nativeElement.value = ''; what.focus(); // ya mismo: quien escribe rápido empieza la siguiente antes de que se redibuje
+    void this.data.tap({ type: 'item.add', expense: this.expense(), items: [this.fresh(l)] });
   }
   private fresh(l: ParsedLine) { return { id: newId(), name: lineName(l), amount: l.amount, shares: [] }; }
   addAll(l: ParsedLine[]) { return this.data.say({ type: 'item.add', expense: this.expense(), items: l.map((x) => this.fresh(x)) }, l.length === 1 ? 'Línea añadida' : `${l.length} líneas añadidas`); }

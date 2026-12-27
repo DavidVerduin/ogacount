@@ -15,6 +15,10 @@ test('una pareja pone 60-40 una vez y cada gasto nuevo sale así', async ({ page
   expect(await portion(page, id, 'antes'), 'lo ya apuntado no cambia').toEqual({ Ana: 5000, Luis: -5000 }); await spend('despues'); expect(await portion(page, id, 'despues')).toEqual({ Ana: 9000, Luis: -9000 }); const { changes } = await call(page.request, 'get', `/groups/${id}/history`); expect(changes.find((c: any) => c.type === 'group.edit').edits).toHaveLength(2);
   await page.reload(); await expect(form.getByLabel('Por porcentaje')).toBeChecked(); await expect(form.getByLabel(/^Ana/)).toHaveValue('60'); expect(errors).toEqual([]);
 });
+test('al añadir personas muy seguidas, los nombres no se mezclan', async ({ page }) => {
+  await asUser(page); await page.goto('/nuevo'); await page.getByLabel('Añadir a alguien').fill('Luis'); await page.evaluate(() => { const enter = () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); enter(); document.execCommand('insertText', false, 'Marta'); enter(); });
+  for (const n of ['Luis', 'Marta']) await expect(page.getByRole('button', { name: `Quitar a ${n}`, exact: true })).toBeVisible(); await expect(page.getByLabel('Añadir a alguien')).toHaveValue('');
+});
 test('porcentajes que no suman 100 y partes', async ({ page }) => {
   const g = await newGroup(page); await page.goto(`${g.url}/ajustes`); const f = page.locator('ui-weights'), save = f.getByRole('button', { name: 'Guardar reparto' }); await f.getByLabel('Por porcentaje').check(); await expect(f.getByLabel(/^Ana/)).toHaveValue(/33,3/);
   await f.getByLabel(/^Ana/).fill('50'); await f.getByLabel(/^Luis/).fill('30'); await f.getByLabel(/^Marta/).fill('10,5'); await expect(f.getByText('Suman 90,5 %: faltan 9,5 %')).toBeVisible(); await expect(save).toBeDisabled(); await f.getByLabel(/^Marta/).fill('x'); await expect(f.getByText('entre 0 y 100')).toBeVisible(); await f.getByLabel(/^Marta/).fill('20'); await expect(save).toBeEnabled();

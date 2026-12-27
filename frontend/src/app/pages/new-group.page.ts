@@ -27,7 +27,7 @@ export class NewGroupPage {
   add() {
     const n = this.next.trim(); this.error.set(''); if (!n) return;
     if ([this.me, ...this.people()].some((p) => p.trim().toLowerCase() === n.toLowerCase())) { this.error.set(`Ya has puesto a ${n}`); return; }
-    this.people.update((l) => [...l, n]); this.next = ''; this.other().nativeElement.focus();
+    const el = this.other().nativeElement; this.people.update((l) => [...l, n]); this.next = el.value = ''; el.focus(); // vacío ya mismo: el siguiente nombre puede empezar antes de que se redibuje
   }
   remove(p: string) { this.people.update((l) => l.filter((x) => x !== p)); this.other().nativeElement.focus(); }
   async create() {
