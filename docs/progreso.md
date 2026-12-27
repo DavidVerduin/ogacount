@@ -15,9 +15,9 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T10 | Historial y deshacer | Fusionada |
 | T21 | Medición de uso | Fusionada |
 | T14 | Exportar, archivar y borrar | Fusionada |
-| T23 | Protecciones de la aplicación | En el PR |
-| T24 | Contenedor aislado | Siguiente |
-| T25 | Proteger cómo se construye y se actualiza | Pendiente |
+| T23 | Protecciones de la aplicación | Fusionada |
+| T24 | Contenedor aislado | En el PR |
+| T25 | Proteger cómo se construye y se actualiza | Siguiente |
 | T26 | Copias automáticas | Pendiente |
 | T11 | Publicar en internet e instalar | Después de T23–T26, por decisión del propietario |
 | T12 | Importar de Tricount | Espera al propietario |
@@ -34,4 +34,5 @@ En ese orden. El hito 4 (T15–T20 y T22) está en `plan.md`. La T22 pide al men
 - La contraseña de un grupo la ve cualquiera que esté dentro, para que pueda invitar. Cambiarla, solo quien lo creó.
 - Se guarda sin cifrar en la base porque hay que poder enseñarla. Es aleatoria y solo protege datos que están en esa misma base. Las de las cuentas sí van con scrypt.
 - El registro está cerrado, salvo para quien ya ha entrado en un grupo. Se abre en Administración.
+- La aplicación no puede salir a internet (T24). La T12 y la T13 necesitan llamar fuera: tendrán que hacerlo por la puerta, solo a las direcciones que hagan falta.
 - Crear un grupo exige cuenta; participar, no. Se puede cambiar.
