@@ -1,12 +1,12 @@
 import { expect, Page, test } from '@playwright/test';
 import { THEMES } from '../src/app/core/themes';
 import { a11y, bigText, errorsOf, fits, shot } from './helpers';
-import { asAdmin, call, CLAVE, enter, isMember, newGroup, stranger, uid } from './scene';
+import { asUser, call, CLAVE, enter, isMember, newGroup, stranger, uid } from './scene';
 
 const portion = async (page: Page, id: string, expense: string) => { const { balances } = await call(page.request, 'get', `/groups/${id}/balances`), { group } = await call(page.request, 'get', `/groups/${id}`); void expense; return Object.fromEntries(balances.map((b: any) => [group.members.find((m: any) => m.id === b.member).name, b.amount])); };
 
 test('una pareja pone 60-40 una vez y cada gasto nuevo sale así', async ({ page }, info) => {
-  const errors = errorsOf(page); await asAdmin(page); await page.goto('/'); await page.getByRole('link', { name: 'Crear un grupo' }).click();
+  const errors = errorsOf(page); await asUser(page); await page.goto('/'); await page.getByRole('link', { name: 'Crear un grupo' }).click();
   await page.getByLabel('Nombre del grupo').fill('Casa'); await page.getByLabel('Tu nombre').fill('Ana'); await page.getByLabel('Añadir a alguien').fill('Luis'); await page.keyboard.press('Enter'); await expect(page.getByRole('button', { name: 'Quitar a Luis' })).toBeVisible(); await page.getByLabel('Añadir a alguien').fill('LUIS'); await page.getByRole('button', { name: 'Añadir', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Ya has puesto'); await page.getByLabel('Añadir a alguien').fill(''); await expect(page.getByRole('alert')).toHaveCount(0);
   await shot(page, info, 'T05-grupo-nuevo'); await page.getByRole('button', { name: 'Crear grupo' }).click(); await expect(page.getByRole('heading', { name: 'Invita a los demás' })).toBeVisible(); await shot(page, info, 'T05-invitar'); const id = page.url().split('/g/')[1]!, { group } = await call(page.request, 'get', `/groups/${id}`), [ana] = group.members;
   const spend = (e: string) => call(page.request, 'post', `/groups/${id}/commands`, { id: uid(), type: 'expense.create', expense: { id: e, title: e, date: '2026-12-27', payers: [{ member: ana.id, amount: null }], items: [{ id: `${e}-l`, name: '', amount: 10_000 }] } }); await spend('antes'); expect(await portion(page, id, 'antes')).toEqual({ Ana: 5000, Luis: -5000 });

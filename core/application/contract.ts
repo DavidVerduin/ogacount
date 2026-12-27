@@ -32,6 +32,9 @@ export const command = tagged({ id }, {
   'expense.restore': { expense: id },
   /** Sin `items`: las líneas que aún no tienen a nadie. */
   'expense.everyone': { expense: id, items: optional(list(id, MAX_ITEMS)) },
+  /** De gasto normal a ticket sin líneas, y al revés. `item`: la única línea que queda. */
+  'expense.itemize': { expense: id },
+  'expense.simplify': { expense: id, item: id },
   'item.add': { expense: id, items: list(newItem, MAX_ITEMS, 1) },
   'item.remove': { expense: id, item: id },
   'item.split': { expense: id, item: id, ids: list(id, 50, 2) },

@@ -22,3 +22,5 @@ export const del = <T>(u: string) => api<T>('DELETE', u);
 export const newId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 /** Una orden sin su identificador. */
 export type Order = Command extends infer C ? (C extends { id: string } ? Omit<C, 'id'> : never) : never;
+/** Las que cambian un gasto que ya existe: se pueden enseñar antes de que conteste el servidor. */
+export type LiveOrder = Extract<Order, { expense: string }>;

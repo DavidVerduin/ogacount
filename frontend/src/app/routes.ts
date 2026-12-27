@@ -10,6 +10,7 @@ export const routes: Routes = [
   { path: 'ajustes', title: 'Ajustes · Ogacount', loadComponent: () => import('./pages/settings.page').then((m) => m.SettingsPage) },
   { path: 'nuevo', title: 'Grupo nuevo · Ogacount', canActivate: [userGuard], loadComponent: () => import('./pages/new-group.page').then((m) => m.NewGroupPage) },
   { path: 'g/:group/ajustes', title: 'Ajustes del grupo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/group-settings.page').then((m) => m.GroupSettingsPage) },
+  { path: 'g/:group/ticket/:expense', title: 'Ticket · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/ticket.page').then((m) => m.TicketPage) },
   { path: 'g/:group/gasto/nuevo', title: 'Gasto nuevo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/expense.page').then((m) => m.ExpensePage) },
   { path: 'g/:group/gasto/:expense', title: 'Gasto · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/expense.page').then((m) => m.ExpensePage) },
   { path: 'g/:group', title: 'Grupo · Ogacount', loadComponent: () => import('./pages/group.page').then((m) => m.GroupPage) },

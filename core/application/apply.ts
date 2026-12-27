@@ -1,5 +1,5 @@
 /** Qué hace cada orden sobre un grupo o un gasto. Sin guardar nada: la interfaz lo usa también para enseñar el resultado al momento. */
-import { splitUnits } from '../domain/expense.ts';
+import { itemize, simplify, splitUnits } from '../domain/expense.ts';
 import { joinWeight, weightsFor, weightsOf, type Group } from '../domain/group.ts';
 import { rule } from '../domain/rule.ts';
 import { everyone, type Share } from '../domain/split.ts';
@@ -47,6 +47,8 @@ export function applyToExpense(e: ExpenseRecord, c: ExpenseCommand, g: Group): E
       const ids = c.items ?? e.items.filter((i) => !i.shares.length).map((i) => i.id);
       return { ...e, items: ids.reduce((l, id) => edit(l, id, (i) => ({ ...i, shares: all() }), NO_ITEM), e.items) };
     }
+    case 'expense.itemize': return { ...e, ...itemize(e) };
+    case 'expense.simplify': return { ...e, ...simplify(e, c.item) };
     case 'item.add': return { ...e, items: [...e.items, ...c.items.map((i) => ({ ...i, shares: i.shares ?? all() }))] };
     case 'item.remove': found(e.items.find((i) => i.id === c.item), NO_ITEM); return { ...e, items: e.items.filter((i) => i.id !== c.item) };
     case 'item.split': found(e.items.find((i) => i.id === c.item), NO_ITEM); return { ...e, items: e.items.flatMap((i) => (i.id === c.item ? splitUnits(i, c.ids) : [i])) };

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, Page, test } from '@playwright/test';
 import { THEMES } from '../src/app/core/themes';
 import { a11y, bigText, errorsOf, fits, shot } from './helpers';
-import { asAdmin } from './scene';
+import { asUser } from './scene';
 
 test('quien llega sin enlace ni cuenta sabe qué hacer', async ({ page }, info) => {
   const errors = errorsOf(page); await page.goto('/');
@@ -36,7 +36,7 @@ test('recargar a media carga no deja fallos', async ({ page }) => {
   await page.goto('/', { waitUntil: 'commit' }); await page.waitForTimeout(350); await page.reload({ waitUntil: 'commit' }); await expect(page.getByRole('heading', { name: 'Ogacount' })).toBeVisible(); await page.waitForLoadState('networkidle'); expect(errors).toEqual([]);
 });
 test('lo escrito nada más aparecer un campo no se borra', async ({ page }) => {
-  await asAdmin(page); await page.addInitScript(() => {
+  await asUser(page); await page.addInitScript(() => {
     // Escribe antes de que el navegador haga ninguna otra cosa: ni temporizadores ni pintado.
     let done = false;
     new MutationObserver(async () => {
