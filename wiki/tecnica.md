@@ -1,6 +1,7 @@
 # Ogacount — Técnica
 - **Interfaz:** Angular 22, para móvil y ordenador.
-- **Servidor:** Node 22, Express 5 y SQLite, en un solo contenedor. TypeScript sin paso de compilación.
+- **Servidor:** Node 22, Express 5 y SQLite. TypeScript sin paso de compilación.
+- **Aislado:** el contenedor con los datos no tiene salida, ni a internet, ni a la red de casa, ni a la máquina donde está. Delante hay otro, mínimo, que solo le pasa las peticiones. Cada versión se prueba intentando salir.
 - **CI:** tipos, tests de núcleo y servidor, de navegador (Chromium y WebKit), accesibilidad y prueba de la imagen antes de publicarla.
 
 ## Arquitectura hexagonal

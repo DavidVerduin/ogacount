@@ -98,7 +98,7 @@ frontend/   Angular. Un cliente más de la API; usa core/domain para la vista pr
 | Pieza | Decisión | Motivo |
 |---|---|---|
 | Lenguaje | TypeScript también en el servidor | Los puertos son interfaces y el compilador las comprueba. Node 22 lo ejecuta sin compilar. Es un cambio respecto a tus otros proyectos, que usan JavaScript |
-| Resto | Node 22, Express 5, `node:sqlite`, Angular 22, un contenedor | Como Ogaspendio. Se reutilizan usuarios, teclado con calculadora, temas, CI y publicador de la wiki |
+| Resto | Node 22, Express 5, `node:sqlite`, Angular 22, contenedor | Como Ogaspendio. Se reutilizan usuarios, teclado con calculadora, temas, CI y publicador de la wiki |
 | Puerto | 4500 | Libre |
 | Importes | Céntimos enteros. Los saldos se calculan, no se guardan | Sin errores de redondeo |
 | Cambios | Órdenes pequeñas («Ana se apunta al vino»), con identificador creado en el cliente | Dos personas a la vez no se pisan, repetir un envío no duplica y deja preparado el modo sin conexión |
@@ -136,7 +136,7 @@ Como en Ogaspendio: propia, sin terceros, y pensada para sacar conclusiones desp
 
 ## Docker, CI y wiki
 Como el resto del ecosistema:
-- **Docker:** `docker compose up` y listo. Imagen multietapa, usuario sin privilegios, sistema de ficheros de solo lectura y volumen `ogacount-data`. Watchtower instala cada versión.
+- **Docker:** `docker compose up` y listo. Imagen multietapa, usuario sin privilegios, sistema de ficheros de solo lectura y volumen `ogacount-data`. Dos contenedores: la aplicación, en una red sin salida, y una puerta que le pasa las peticiones. Watchtower instala cada versión.
 - **CI en cada PR:** tipos, tests de `core/` y `backend/`, extremo a extremo en móvil y ordenador con Chromium y WebKit, accesibilidad y prueba de la imagen.
 - **Fusión:** por decisión del propietario, **todos los PR se fusionan solos con el CI en verde**. `main` está protegida para que GitHub lo exija.
 - **Wiki:** proyecto `ogacount` con explicación, técnica, plan, progreso e historial. Cada PR fusionado publica su entrada con capturas; el CI falla si falta el resumen.

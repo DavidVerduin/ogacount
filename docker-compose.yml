@@ -1,22 +1,51 @@
 # Arranque sin configuración: `docker compose up` (puerto 4500).
 # El CI publica la imagen en GHCR en cada push a main y Watchtower (de media-server) la actualiza.
 # OGC_IMAGE permite fijar otra imagen (p. ej. `ogacount:dev`, construida en local desde una rama).
+#
+# Dos contenedores con la misma imagen. `ogacount` tiene los datos y no tiene salida: ni a internet, ni a la red de casa, ni a este equipo.
+# `puerta` es lo único que se ve desde fuera y solo pasa peticiones. Por qué: docs/seguridad.md. Necesita Docker 28 o posterior.
+x-comun: &comun
+  image: ${OGC_IMAGE:-ghcr.io/davidverduin/ogacount:latest}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
 services:
   ogacount:
-    image: ${OGC_IMAGE:-ghcr.io/davidverduin/ogacount:latest}
+    <<: *comun
     build: .
     container_name: ${OGC_NAME:-ogacount}
-    ports: ["${OGC_PORT:-4500}:4500"]
+    networks: [dentro]
     environment:
       - ADMIN_USERNAME=${OGC_ADMIN_USER:-admin}
       - ADMIN_PASSWORD=${OGC_ADMIN_PASSWORD:-}
       - TZ=${TZ:-Europe/Madrid}
+      # A esta red solo llega la puerta, que escribe de dónde viene cada petición.
+      - TRUST_PROXY=uniquelocal
     volumes: ["data:/data"]
-    restart: unless-stopped
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 100
+
+  puerta:
+    <<: *comun
+    container_name: ${OGC_NAME:-ogacount}-puerta
+    command: ["node", "--disable-warning=ExperimentalWarning", "--permission", "--allow-fs-read=/app", "--disable-proto=delete", "--disallow-code-generation-from-strings", "src/door.ts"]
+    networks: [dentro, fuera]
+    ports: ["${OGC_PORT:-4500}:4500"]
+    environment: ["DOOR_TO=ogacount:4500"]
+    depends_on: [ogacount]
+    mem_limit: 256m
+    pids_limit: 100
+
+networks:
+  # Interna y aislada: con «internal» a secas, desde el contenedor se seguiría llegando a los servicios de este equipo.
+  dentro:
+    internal: true
+    driver_opts: {com.docker.network.bridge.gateway_mode_ipv4: isolated}
+  fuera:
 
 volumes:
   data:
