@@ -20,6 +20,7 @@ test('un nombre ya elegido avisa y deja seguir; quien no está se añade', async
 test('un invitado crea su cuenta y sigue siendo la misma persona en otro dispositivo', async ({ page, browser }, info) => {
   const g = await newGroup(page), p = await stranger(browser), user = uid('u').slice(0, 12); await enter(p, g, 'Luis'); await p.goto('/'); await p.getByRole('link', { name: 'Crea una cuenta' }).click();
   await p.getByLabel(/^Usuario/).fill('ñu'); await p.getByLabel(/^Contraseña/).fill(CLAVE); await p.getByRole('button', { name: 'Crear cuenta' }).click(); await expect(p.getByRole('alert')).toContainText('sin acento'); await shot(p, info, 'T04-registro');
+  await p.getByLabel(/^Usuario/).fill(user); await p.getByLabel(/^Contraseña/).fill('password123'); await p.getByRole('button', { name: 'Crear cuenta' }).click(); await expect(p.getByRole('alert')).toContainText('primeras que se prueban'); await p.getByLabel(/^Contraseña/).fill(CLAVE);
   await p.getByLabel(/^Usuario/).fill(user); await p.getByRole('button', { name: 'Crear cuenta' }).click(); await expect(p.getByRole('link', { name: 'Crear un grupo' })).toBeVisible();
   const other = await stranger(browser); await other.goto(g.url); await other.getByRole('link', { name: 'entra con ella' }).click(); await other.getByLabel('Usuario').fill(user); await other.getByLabel('Contraseña').fill(CLAVE); await other.keyboard.press('Enter'); await expect(other).toHaveURL(g.url); await isMember(other, g, 'Luis');
 });
@@ -47,4 +48,7 @@ test('todo con teclado y con el texto al doble', async ({ page, browser }, info)
 test('mientras llegan los datos, cada pantalla ya tiene su zona principal y su título', async ({ page }) => {
   const g = await newGroup(page), loading = async (url: string, title: string) => { await page.goto(url); await expect(page.getByRole('heading', { name: title })).toBeVisible(); await a11y(page, `${title} cargando`); };
   await page.route(/\/api\/v1\/(admin|groups\/[^/]+\/history)/, () => {}); /* no contesta nunca */ await loading(`${g.url}/historial`, 'Historial'); await asAdmin(page); await loading('/admin', 'Administración');
+});
+test('fuera de casa, la administración explica por qué no se abre', async ({ page }) => {
+  await asAdmin(page); await page.route('**/api/v1/admin', (r) => r.fulfill({ status: 403, json: { error: 'La administración solo funciona desde la red de casa' } })); await page.goto('/admin'); await expect(page.getByRole('alert')).toHaveText('La administración solo funciona desde la red de casa');
 });

@@ -5,6 +5,7 @@ import { MAX_AMOUNT } from '../domain/money.ts';
 import { MAX_WEIGHT, type Share } from '../domain/split.ts';
 import type { LiveEvent } from './live.ts';
 import type { Change, ExpenseRecord } from './ports.ts';
+import { MIN_PASSWORD } from './password.ts';
 import { anything, flag, integer, list, nullable, object, oneOf, optional, tagged, text, type Infer, type Shape } from './shape.ts';
 
 /** Lo crea el cliente, y así repetir un envío no duplica nada. */
@@ -86,14 +87,14 @@ const username = text({ max: 30, pattern: /^[A-Za-z0-9._-]{3,30}$/ }), displayNa
 /** Sin recortar espacios: forman parte de la contraseña. */
 const secret = (min: number): Shape<string> => text({ max: 200, pattern: new RegExp(`^[^]{${min},200}$`) });
 export const credentials = object({ username: text({ max: 60 }), password: secret(0) });
-export const signup = object({ username, displayName, password: secret(8) });
+export const signup = object({ username, displayName, password: secret(MIN_PASSWORD) });
 const prefs = object({ theme: optional(text({ max: 20, pattern: /^[a-z]{1,20}$/ })), help: optional(flag), usage: optional(flag) });
 /** De `prefs` se cambia solo lo que viene. */
-export const profile = object({ displayName: optional(displayName), prefs: optional(prefs), password: optional(secret(8)), currentPassword: optional(secret(0)) });
+export const profile = object({ displayName: optional(displayName), prefs: optional(prefs), password: optional(secret(MIN_PASSWORD)), currentPassword: optional(secret(0)) });
 export const entry = object({ password: text({ max: 200 }) });
 export const choice = object({ member: id });
 export const newLock = object({ closeSessions: flag });
-export const userEdit = object({ disabled: optional(flag), password: optional(secret(8)) });
+export const userEdit = object({ disabled: optional(flag), password: optional(secret(MIN_PASSWORD)) });
 export const registration = object({ registrationOpen: flag });
 const role = oneOf('admin', 'user');
 export const account = object({ id: text({ max: 64 }), username, displayName, role, prefs });

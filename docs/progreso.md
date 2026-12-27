@@ -15,14 +15,18 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T10 | Historial y deshacer | Fusionada |
 | T21 | Medición de uso | Fusionada |
 | T14 | Exportar, archivar y borrar | Fusionada |
-| T11 | Publicar en internet e instalar | Espera al propietario |
+| T23 | Protecciones de la aplicación | En el PR |
+| T24 | Contenedor aislado | Siguiente |
+| T25 | Proteger cómo se construye y se actualiza | Pendiente |
+| T26 | Copias automáticas | Pendiente |
+| T11 | Publicar en internet e instalar | Después de T23–T26, por decisión del propietario |
 | T12 | Importar de Tricount | Espera al propietario |
 | T13 | Foto del ticket | Espera al propietario |
 
 En ese orden. El hito 4 (T15–T20 y T22) está en `plan.md`. La T22 pide al menos dos semanas de uso real, y T15 y T16 dependen de la T11.
 
 ## Pendiente del propietario
-- Decidir cómo se accede desde internet (T11). Propuesta: Tailscale Funnel en el puerto 8443.
+- Conectar Tailscale Funnel (T11): lo ha dejado pendiente hasta terminar las protecciones. Irá en un contenedor propio que llame a la entrada `PUBLIC_PORT`.
 - Para T12, el enlace de un grupo real de Tricount. No se sube al repo, que es público.
 - Para T13, una clave de la API de Claude y unos 10 tickets reales.
 

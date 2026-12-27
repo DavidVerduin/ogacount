@@ -11,7 +11,7 @@ import json, os, re, subprocess, sys, urllib.error, urllib.request
 
 REPO, SLUG = 'DavidVerduin/ogacount', 'ogacount'
 PAGES = [('explicacion', 'wiki/explicacion.md', 'public'), ('tecnica', 'wiki/tecnica.md', 'public'),
-         ('investigacion', 'docs/investigacion.md', 'private'), ('plan', 'docs/plan.md', 'private'), ('progreso', 'docs/progreso.md', 'private')]
+         ('seguridad', 'docs/seguridad.md', 'private'), ('investigacion', 'docs/investigacion.md', 'private'), ('plan', 'docs/plan.md', 'private'), ('progreso', 'docs/progreso.md', 'private')]
 
 
 def section(body, name):

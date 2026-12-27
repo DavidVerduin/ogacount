@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +8,7 @@ import { groupService } from '../../core/application/groups.ts';
 import { liveService, type LiveEvent } from '../../core/application/live.ts';
 import { usageService } from '../../core/application/usage.ts';
 import { createApp } from '../src/adapters/http/app.ts';
+import { listener } from '../src/adapters/http/listener.ts';
 import { openDb } from '../src/adapters/sqlite/db.ts';
 import { sqliteStore } from '../src/adapters/sqlite/store.ts';
 import { sqliteUsage } from '../src/adapters/sqlite/usage.ts';
@@ -17,13 +17,13 @@ import { nodeVault } from '../src/adapters/system/vault.ts';
 import { loadConfig } from '../src/config.ts';
 
 /** Servidor real en un puerto libre con base temporal. Cada cliente guarda sus cookies. */
-export async function start(t: TestContext, env: Record<string, string> = {}, pingMs?: number) {
+export async function start(t: TestContext, env: Record<string, string> = {}, pingMs?: number, remote = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogc-'));
   const config = loadConfig({ DATA_DIR: dir, STATIC_DIR: '/nonexistent', ...env });
-  const db = openDb(path.join(dir, 'ogacount.db')), errors: unknown[][] = [];
+  const db = openDb(path.join(dir, 'ogacount.db'), { maxMb: config.maxDbMb }), errors: unknown[][] = [], warnings: string[] = [];
   const store = sqliteStore(db), clock = systemClock, access = accessService({ store, clock, ids: randomIds, vault: nodeVault });
   const live = liveService(), groups = groupService({ store, clock, publisher: live }), log = sqliteUsage(db), usage = usageService({ log, clock, perHour: config.usagePerHour });
-  const app = createApp({ config, groups, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), log: { error: (...a: unknown[]) => void errors.push(a) } }), server = http.createServer(app);
+  const app = createApp({ config, groups, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), remote, log: { error: (...a: unknown[]) => void errors.push(a), warn: (...a: unknown[]) => void warnings.push(a.join(' ')) } }), server = listener(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   t.after(() => { server.closeAllConnections(); server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -48,5 +48,5 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
     };
     return { jar, req, listen, get: (u: string, h?: Record<string, string>) => req('GET', u, undefined, h), post: (u: string, b: unknown = {}, h?: Record<string, string>) => req('POST', u, b, h), patch: (u: string, b: unknown, h?: Record<string, string>) => req('PATCH', u, b, h), del: (u: string) => req('DELETE', u) };
   };
-  return { app, log, access, live, base, db, dir, config, client, errors };
+  return { app, log, access, live, base, db, dir, config, client, errors, warnings };
 }

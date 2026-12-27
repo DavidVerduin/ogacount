@@ -6,14 +6,18 @@ const MIGRATIONS = path.resolve(import.meta.dirname, '../../../migrations');
 export type Row = Record<string, any>;
 export type Db = ReturnType<typeof openDb>;
 
+/** La base ha llegado a su tamaño máximo (SQLITE_FULL). */
+export const isFull = (e: unknown): boolean => (e as { errcode?: number } | null)?.errcode === 13;
+
 /**
  * Abre la base y aplica las migraciones pendientes, cada una en su transacción.
  * Si ya había datos, antes guarda una copia: Watchtower actualiza de madrugada, sin nadie delante.
  */
-export function openDb(file: string, { backups = 5, migrations = MIGRATIONS } = {}) {
+export function openDb(file: string, { backups = 5, migrations = MIGRATIONS, maxMb = 1024 } = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const raw = new DatabaseSync(file);
   raw.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
+  raw.exec(`PRAGMA max_page_count = ${Math.max(1, Math.floor((maxMb * 1_048_576) / (raw.prepare('PRAGMA page_size').get() as Row)['page_size']))}`);
   if (file !== ':memory:') raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
   const cache = new Map<string, StatementSync>();
   const stmt = (sql: string) => { let s = cache.get(sql); if (!s) cache.set(sql, (s = raw.prepare(sql))); return s; };
@@ -27,7 +31,8 @@ export function openDb(file: string, { backups = 5, migrations = MIGRATIONS } = 
     tx<T>(fn: () => Promise<T> | T): Promise<T> {
       const next = queue.then(async () => {
         raw.exec('BEGIN IMMEDIATE');
-        try { const r = await fn(); raw.exec('COMMIT'); return r; } catch (e) { raw.exec('ROLLBACK'); throw e; }
+        try { const r = await fn(); raw.exec('COMMIT'); return r; }
+        catch (e) { if (raw.isTransaction) raw.exec('ROLLBACK'); throw e; } // sin sitio en el disco, SQLite ya lo ha deshecho por su cuenta
       });
       queue = next.catch(() => {});
       return next;

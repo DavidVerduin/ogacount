@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { weakness } from '@core/application/password';
 import { Session } from '../core/session';
 
 @Component({
@@ -12,7 +13,7 @@ import { Session } from '../core/session';
         @if (signup()) { <p class="muted">Conservarás los grupos en los que ya has entrado y los verás en todos tus dispositivos.</p> }
         <label class="field"><span>Usuario{{ signup() ? ' (letras sin acento, números, punto y guion)' : '' }}</span><input name="u" [(ngModel)]="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
         @if (signup()) { <label class="field"><span>Tu nombre</span><input name="d" [(ngModel)]="displayName" autocomplete="nickname" maxlength="40"></label> }
-        <label class="field"><span>Contraseña{{ signup() ? ' (mínimo 8 caracteres)' : '' }}</span><input name="p" type="password" [(ngModel)]="password" [autocomplete]="signup() ? 'new-password' : 'current-password'" required></label>
+        <label class="field"><span>Contraseña{{ signup() ? ' (mínimo 10 caracteres)' : '' }}</span><input name="p" type="password" [(ngModel)]="password" [autocomplete]="signup() ? 'new-password' : 'current-password'" required></label>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
         <button class="btn primary" [disabled]="busy()">{{ signup() ? 'Crear cuenta' : 'Entrar' }}</button>
       }
@@ -29,7 +30,7 @@ export class AuthPage {
   private go() { const v = this.volver(); this.router.navigateByUrl(v && /^\/(?![/\\])/.test(v) ? v : '/'); }
   async send() {
     if (this.signup() && !/^[\w.-]{3,30}$/.test(this.username.trim())) { this.error.set('El usuario debe tener entre 3 y 30 letras sin acento, números, puntos o guiones'); return; }
-    if (this.signup() && this.password.length < 8) { this.error.set('La contraseña debe tener al menos 8 caracteres'); return; }
+    const why = this.signup() ? weakness(this.password, this.username.trim(), this.displayName.trim()) : null; if (why) { this.error.set(why); return; }
     this.busy.set(true); this.error.set('');
     try {
       const username = this.username.trim();

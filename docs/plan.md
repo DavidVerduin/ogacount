@@ -142,7 +142,7 @@ Como el resto del ecosistema:
 - **Wiki:** proyecto `ogacount` con explicación, técnica, plan, progreso e historial. Cada PR fusionado publica su entrada con capturas; el CI falla si falta el resumen.
 
 ## Publicarla en internet
-Tus amigos no están en tu red, así que esta aplicación, a diferencia de las otras, tiene que ser accesible desde fuera.
+Tus amigos no están en tu red, así que esta aplicación, a diferencia de las otras, tiene que ser accesible desde fuera. **Antes van las protecciones (T23–T26):** qué ataques cubren y cuáles no está en `seguridad.md`.
 
 **Propuesta: [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel).** Da una dirección HTTPS pública sin dominio ni abrir puertos en el router. Tus amigos no instalan nada.
 - Solo admite los puertos 443, 8443 y 10000. Con el **8443** para Ogacount, el 443 queda para Ogaspendio, que sigue siendo privado.
@@ -174,6 +174,10 @@ Una rama, una issue y un PR por tarea. Cada una incluye sus tests, su accesibili
 | T09 | Saldos y liquidar | Cada saldo se explica gasto a gasto |
 | T10 | Historial y deshacer | Un pago marcado por error se deshace |
 | T21 | Medición de uso | Un recorrido grabado produce exactamente los pasos esperados; un importe o un nombre se rechazan |
+| T23 | Protecciones de la aplicación frente a ataques conocidos (`seguridad.md`) | El fichero que bloqueaba el servidor un minuto se resuelve en segundos; desde internet no se administra |
+| T24 | Contenedor aislado | Desde él no se llega ni al servidor ni a internet |
+| T25 | Proteger cómo se construye y se actualiza | Nada se ejecuta al instalar y todo va a una versión exacta |
+| T26 | Copias automáticas | Una copia se restaura en un contenedor nuevo con todos los datos |
 | T11 | Publicar en internet e instalar | Un amigo entra desde su móvil con datos |
 
 **Aquí ya puedes sustituir a Tricount para grupos nuevos.**
@@ -201,7 +205,7 @@ T22 va la primera: ordena el resto según lo que se vea.
 ## Riesgos
 | Riesgo | Cómo se reduce |
 |---|---|
-| Es la primera aplicación tuya abierta a internet | T11 incluye límite de intentos, revisión de seguridad y copia de los datos antes de publicar |
+| Es la primera aplicación tuya abierta a internet | Antes de publicar van T23–T26: límites, contenedor aislado, versiones exactas y copias. Ver `seguridad.md` |
 | La API de Tricount no es oficial y puede fallar | Es un adaptador aislado. Se prueba primero con un grupo tuyo, y conviene importar pronto lo que quieras conservar |
 | Las fotos de tickets salen de tu servidor y cuestan dinero | Desactivado sin clave, con límite de fotos al mes. La foto se borra al guardar el gasto, salvo que elijas conservarla |
 | Sin conexión hasta T16 | El borrador se guarda en el móvil: un corte no pierde lo escrito |
