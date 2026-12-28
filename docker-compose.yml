@@ -35,7 +35,7 @@ services:
     container_name: ${OGC_NAME:-ogacount}-puerta
     command: ["node", "--disable-warning=ExperimentalWarning", "--permission", "--allow-fs-read=/app", "--disable-proto=delete", "--disallow-code-generation-from-strings", "src/door.ts"]
     networks: [dentro, fuera]
-    ports: ["${OGC_PORT:-4500}:4500"]
+    ports: ["0.0.0.0:${OGC_PORT:-4500}:4500"] # solo IPv4: en IPv6 no hay router que lo tape
     environment: ["DOOR_TO=ogacount:4500"]
     depends_on: [ogacount]
     mem_limit: 256m
