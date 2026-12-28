@@ -18,6 +18,8 @@ for c in "$OGC_NAME" "$OGC_NAME-puerta" "$OGC_NAME-copias"; do
   [ "$(docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{gt .HostConfig.Memory 0}}' "$c")" = 'node true [ALL] true' ] || { echo "$c: faltan restricciones"; exit 1; }
 done
 
+[ "$(docker port "$OGC_NAME-puerta")" = "4500/tcp -> 0.0.0.0:$OGC_PORT" ] || { echo "publicado fuera de IPv4: $(docker port "$OGC_NAME-puerta")"; exit 1; }
+
 # Sin salida: ni a internet, ni a este equipo. Se prueba con otro servicio publicado aquí, como lo estaría cualquier otra aplicación.
 docker run -d --rm --name "$OGC_NAME-testigo" -p 4598:4598 "$OGC_IMAGE" node -e "require('net').createServer((s)=>s.end('x')).listen(4598,'0.0.0.0')" >/dev/null
 here=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')

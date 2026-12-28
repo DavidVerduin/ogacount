@@ -25,6 +25,7 @@ Hecho el 2026-12-27, antes de abrir la aplicación a internet. Cada protección 
 | Con la base llena, el error verdadero se perdía | Baja | T23 |
 | Las acciones del CI no estaban fijadas, y lo que se fusiona se instala solo en el servidor | Media | T25 |
 | Ogacount no estaba en la copia de seguridad semanal | Media | T26 |
+| El puerto se publicaba también en IPv6, donde un equipo puede tener dirección pública sin router por delante | Media | T27 |
 
 El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las rutas.
 
