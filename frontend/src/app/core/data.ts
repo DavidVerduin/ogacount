@@ -13,7 +13,7 @@ import { Toast } from './toast';
 import { Usage } from './usage';
 import { dayName, shortDay } from './when';
 
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms)), onExpense = (c: Command): c is Command & OnExpense => !['group.edit', 'member.add', 'change.undo'].includes(c.type);
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms)), onExpense = (c: Command): c is Command & OnExpense => !['group.edit', 'member.add', 'repeat.set', 'repeat.pause', 'repeat.remove', 'change.undo'].includes(c.type);
 /** `waiting`: no ha salido todavía, está en la cola con este identificador. */
 export type Sent = Result & { waiting?: string };
 /** Datos del grupo abierto. Se piden una vez y después solo lo que haya cambiado. Lo último que se vio queda en el dispositivo. */
@@ -89,6 +89,12 @@ export class Data {
     else if (change) this.toast.show(text, false, { name: 'Deshacer', run: () => void this.undo(change) });
     return r;
   }
+  /** Crea o cambia algo que se repite. Lo que ya tocaba se apunta al momento, y deshacerlo también lo quita. */
+  async repeat(order: Extract<Order, { type: 'repeat.set' }>, text: string): Promise<boolean> {
+    const group = this.group()!.id, r = await this.toast.try(() => this.order(order)), change = r?.change; if (!r) return false; await this.catchUp(group).catch(() => {}); // si falla, llegará con los avisos en vivo
+    if (change) this.toast.show(text, false, { name: 'Deshacer', run: async () => { await this.undo(change); if (!this.clash()) for (const e of this.expenses()) if (e.repeat === order.repeat.id && e.seq > change.seq) await this.tap({ type: 'expense.delete', expense: e.id }); } });
+    return true;
+  }
   /** Retira algo que estaba pendiente. Si entre tanto ha llegado, lo deshace. */
   private async withdraw(id: string) { if (await this.queue.drop(id)) this.toast.show('Deshecho'); else { const c = this.queue.late.get(id); if (c) await this.undo(c); } }
   /** Deshace un cambio. Si alguien tocó lo mismo después, no lo pisa: lo enseña para elegir. `force`: ya se ha elegido. */
@@ -99,5 +105,5 @@ export class Data {
     });
   }
   /** Los nombres con los que contar un cambio de ese gasto. */
-  cast(expense: string | null): Cast { const g = this.group()!; return { members: g.members, currency: g.currency, expense: (expense && this.expense(expense)) || null, day: (d) => dayName(d).toLowerCase() }; }
+  cast(expense: string | null): Cast { const g = this.group()!; return { members: g.members, repeats: g.repeats, currency: g.currency, expense: (expense && this.expense(expense)) || null, day: (d) => dayName(d).toLowerCase() }; }
 }

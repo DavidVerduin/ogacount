@@ -1,12 +1,13 @@
 import { toExpr } from '@core/domain/calc';
 import { totalOf } from '@core/domain/expense';
 import type { ExpenseRecord } from '@core/application/ports';
+import type { Every } from '@core/domain/repeat';
 import type { Share } from '@core/domain/split';
 import { plain } from './amount';
 import { DRAFTS, shelf } from './shelf';
 
 /** Un gasto a medio escribir. Los importes son el texto tal como se teclea. */
-export interface Draft { title: string; date: string; note: string; amount: string; /** Con varios, cuánto puso cada uno. */ payers: { member: string; amount: string }[]; shares: Share[]; }
+export interface Draft { title: string; date: string; note: string; amount: string; /** Con varios, cuánto puso cada uno. */ payers: { member: string; amount: string }[]; shares: Share[]; /** Cada cuánto se repite. Sin nada, no se repite. */ every?: Every | ''; }
 interface Saved { /** Versión del gasto sobre la que se escribía. */ seq: number; draft: Draft; }
 
 const key = (group: string, expense: string) => `${DRAFTS}${group}.${expense}`;

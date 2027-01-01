@@ -31,6 +31,13 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **El céntimo suelto:** lo decide el identificador de la línea, así que se busca uno que se lo dé a quien ya lo tenía. Comprobado con repartos aleatorios y con un grupo real.
 - **Un solo cambio:** la importación entera es un renglón del historial que nombra sus gastos. Deshacerla los borra, aunque alguien los haya corregido, y se puede volver atrás.
 
+## Lo que se repite
+- **Una regla y gastos normales:** la regla vive en el grupo y dice cuándo toca la próxima vez. Cada vez que toca, el servidor apunta un gasto como cualquier otro. Por eso cambiarla no altera lo que ya hay.
+- **Una sola vez:** el identificador del gasto sale de la regla y de la fecha. Aunque el servidor haya estado apagado, se reinicie a la mitad o lo intente dos veces, el de un día no se duplica. Si alguien lo borró, no vuelve.
+- **Cuándo mira:** al arrancar, cada diez minutos y al guardar una regla. El día es el de la zona horaria del servidor (`TZ`).
+- **Las fechas se cuentan desde la primera,** no desde la anterior: así un 31 no se queda en 28 después de febrero.
+- **Las copias llegan en pausa:** si el grupo sigue abierto en el otro servidor, cada gasto se apuntaría en los dos.
+
 ## Historial
 - Cada cambio guarda quién lo hizo, con qué nombre y si tenía cuenta, y los valores de antes y de después. Un gasto borrado se conserva, para poder recuperarlo.
 - Las frases que explican un cambio se escriben en `core`: otra aplicación puede usar las mismas.

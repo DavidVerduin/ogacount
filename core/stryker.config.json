@@ -1,6 +1,6 @@
 {
   "testRunner": "tap",
-  "tap": { "testFiles": ["test/calc.test.ts", "test/expense.test.ts", "test/balance.test.ts", "test/groups.test.ts", "test/shape.test.ts", "test/group.test.ts", "test/access.test.ts", "test/live.test.ts", "test/story.test.ts", "test/usage.test.ts", "test/backup.test.ts", "test/outbox.test.ts", "test/address.test.ts"], "nodeArgs": ["--test-reporter=tap"] },
+  "tap": { "testFiles": ["test/calc.test.ts", "test/expense.test.ts", "test/balance.test.ts", "test/groups.test.ts", "test/shape.test.ts", "test/group.test.ts", "test/access.test.ts", "test/live.test.ts", "test/story.test.ts", "test/usage.test.ts", "test/backup.test.ts", "test/outbox.test.ts", "test/address.test.ts", "test/repeat.test.ts"], "nodeArgs": ["--test-reporter=tap"] },
   "mutate": ["domain/**/*.ts", "application/**/*.ts", "!application/contract.ts"],
   "coverageAnalysis": "perTest",
   "reporters": ["clear-text", "progress-append-only"],

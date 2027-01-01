@@ -1,19 +1,23 @@
 /** Casos de uso de un grupo. Son la única entrada: la API web, un bot o una importación pasan por aquí. */
 import { balances, settle, statement } from '../domain/balance.ts';
+import { shift } from '../domain/dates.ts';
 import { checkExpense } from '../domain/expense.ts';
-import { checkGroup, checkOpen, type Group } from '../domain/group.ts';
+import { checkGroup, checkOpen, weightsOf, type Group } from '../domain/group.ts';
 import { diff, revert, type Edit } from '../domain/patch.ts';
+import { firstAt, occurrence, occurrenceId, type Repeat } from '../domain/repeat.ts';
 import { rule } from '../domain/rule.ts';
-import { applyToGroup, decideExpense, expenseContent } from './apply.ts';
+import { applyToGroup, BLANK, decideExpense, expenseContent, schedule } from './apply.ts';
 import { pack, type Backup } from './backup.ts';
 import * as shape from './contract.ts';
 import type { Command, CommandOf, NewGroup, Result } from './contract.ts';
 import { ConflictError, found } from './errors.ts';
-import type { Actor, Change, Clock, ExpenseRecord, Publisher, Store, Tx } from './ports.ts';
+import type { Actor, Calendar, Change, Clock, ExpenseRecord, Publisher, Store, Tx } from './ports.ts';
 
 const NO_GROUP = 'Ese grupo no existe', NO_EXPENSE = 'Ese gasto no existe';
-/** Lo que el historial compara. */
-export const groupContent = ({ name, archived, members }: Group) => ({ name, archived, members });
+/** Quien apunta los gastos que se repiten. */
+const ITSELF: Actor = { id: 'ogacount', name: 'Ogacount', member: null };
+/** Lo que el historial compara. Cuándo toca cada gasto que se repite no lo decide nadie: sale de lo demás. */
+export const groupContent = ({ name, archived, members, repeats = [] }: Group) => ({ name, archived, members, repeats: repeats.map(({ next: _, ...r }) => r) });
 
 /** El único dato que cambia en todos los gastos de un `batch`. */
 export const flip = (deleted: boolean): Edit => ({ path: ['deleted'], before: !deleted, after: deleted });
@@ -37,15 +41,15 @@ export async function record(tx: Tx, at: number, before: Group, actor: Actor, c:
   await tx.addChange(group.id, change);
   return { change, group, expense };
 }
-export interface GroupDeps { store: Store; clock: Clock; publisher: Publisher; }
+export interface GroupDeps { store: Store; clock: Clock; calendar: Calendar; publisher: Publisher; }
 export type Groups = ReturnType<typeof groupService>;
 
-export function groupService({ store, clock, publisher }: GroupDeps) {
+export function groupService({ store, clock, calendar, publisher }: GroupDeps) {
   const checked = (e: ExpenseRecord, g: Group) => { checkExpense(e, new Set(g.members.map((m) => m.id)), g.currency); return e; };
 
   async function decide(tx: Tx, group: Group, c: Command): Promise<Outcome> {
     switch (c.type) {
-      case 'group.edit': case 'member.add': { const next = applyToGroup(group, c); checkGroup(next); return { group: next, expense: null, edits: diff(groupContent(group), groupContent(next)) }; }
+      case 'group.edit': case 'member.add': case 'repeat.set': case 'repeat.pause': case 'repeat.remove': { const next = applyToGroup(group, c, calendar.today()); checkGroup(next); return { group: next, expense: null, edits: diff(groupContent(group), groupContent(next)) }; }
       case 'change.undo': return undo(tx, group, c);
       default: return { group, ...decideExpense(group, await tx.expense(group.id, c.type === 'expense.create' ? c.expense.id : c.expense), c, clock.now()) };
     }
@@ -60,7 +64,7 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
     };
     if (target.batch) return undoBatch(tx, group, target, target.batch);
     if (!target.expense) {
-      const { state, changed } = back(groupContent(group), target.edits), next = { ...group, ...state };
+      const { state, changed } = back(groupContent(group), target.edits), next = schedule(group, { ...group, ...state }, calendar.today());
       checkGroup(next);
       const ids = new Set(next.members.map((m) => m.id)), used = (e: ExpenseRecord) => [...e.payers, ...e.items.flatMap((i) => i.shares), ...e.extras.flatMap((x) => x.shares ?? [])];
       if (next.members.length < group.members.length) rule((await tx.expenses(group.id)).every((e) => used(e).every((x) => ids.has(x.member))), 'Esa persona ya tiene gastos: puedes quitarla del grupo en los ajustes');
@@ -83,7 +87,28 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
     return { group: next, expense: null, batch, edits: [flip(deleted), ...edits], undoes: target.id };
   }
 
+  const dueIn = (g: Group, today: string): Repeat | undefined => g.repeats?.find((r) => !r.paused && r.next !== null && r.next <= today);
+  /** Apunta lo que ya toca en un grupo. Devuelve su último cambio, si ha hecho alguno. */
+  async function runDue(tx: Tx, id: string, today: string): Promise<number | null> {
+    let group = await tx.group(id); if (!group || group.archived) return null; let last: number | null = null;
+    for (let r; (r = dueIn(group, today)); ) {
+      const { id: key } = r, date = r.next!, moved: Group = { ...group, repeats: group.repeats!.map((x) => (x.id === key ? { ...x, next: firstAt(x, shift(date, 1)) } : x)) };
+      // Si ya está, aunque alguien lo haya borrado, no se repite.
+      if (await tx.expense(id, occurrenceId(r, date))) { await tx.saveGroup((group = moved)); continue; }
+      const weights = weightsOf(group), expense = checked({ ...occurrence(r, date, weights), deleted: false, weights, createdAt: clock.now(), seq: 0, repeat: key }, group);
+      ({ group } = await record(tx, clock.now(), group, ITSELF, { id: expense.id, type: 'repeat.run' }, { group: moved, expense, edits: diff(BLANK, expenseContent(expense)) })); last = group.seq;
+    }
+    return last;
+  }
+  async function repeat(id?: string): Promise<void> {
+    const today = calendar.today(), failed: unknown[] = [];
+    for (const g of id ? [id] : await store.atomic((tx) => tx.due(today))) try { const seq = await store.atomic((tx) => runDue(tx, g, today)); if (seq !== null) publisher.changed(g, seq); } catch (e) { failed.push(e); } // un grupo que falla no deja sin los suyos a los demás
+    if (failed.length) throw failed[0];
+  }
+
   return {
+    /** Apunta en todos los grupos lo que se repite y ya toca. Si el servidor ha estado apagado, también lo de esos días. Llamarla otra vez no repite nada. */
+    repeat: () => repeat(),
     /** El grupo y los gastos que han cambiado después de `since`, con los borrados: quien ya tiene el resto solo recibe lo nuevo. */
     read: (id: string, since = 0) => store.atomic(async (tx) => ({ group: found(await tx.group(id), NO_GROUP), expenses: await tx.expenses(id, since) })),
 
@@ -100,6 +125,8 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
         return { ...(await record(tx, clock.now(), before, actor, c, r)), fresh: true };
       });
       if (fresh) publisher.changed(id, result.group.seq);
+      // Puede que algo ya toque hoy, o que empezara antes. La orden ya está guardada: si esto falla, se vuelve a intentar en la siguiente vuelta.
+      if (fresh && dueIn(result.group, calendar.today())) await repeat(id).catch(() => {});
       return result;
     },
     history: (id: string, q: { before?: number | undefined; expense?: string | undefined; limit?: number | undefined } = {}) => store.atomic(async (tx) => {

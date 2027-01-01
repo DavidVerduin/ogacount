@@ -2,6 +2,7 @@
 import { MAX_EXTRAS, MAX_ITEMS, MAX_NAME, MAX_NOTE } from '../domain/expense.ts';
 import { CURRENCIES, MAX_MEMBER_NAME, MAX_MEMBERS, type Group } from '../domain/group.ts';
 import { MAX_AMOUNT } from '../domain/money.ts';
+import { MAX_REPEATS, type Repeat } from '../domain/repeat.ts';
 import { MAX_WEIGHT, type Share } from '../domain/split.ts';
 import type { LiveEvent } from './live.ts';
 import type { Change, ExpenseRecord } from './ports.ts';
@@ -25,9 +26,17 @@ const newItem = object({ id, name, amount, shares: optional(shares) });
 export const newGroup = object({ id: groupId, name, currency: optional(oneOf(...CURRENCIES)), members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }), MAX_MEMBERS, 1), me: id });
 export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)) });
 
+/** Más corto que los demás: con la fecha detrás es el identificador de cada gasto. */
+const repeatId = text({ max: 50, pattern: /^[\w-]{1,50}$/ }), every = oneOf('week', 'month', 'year');
+const newRepeat = object({ id: repeatId, title: name, note: optional(note), every, from: date, until: optional(nullable(date)), payers, amount: integer(1, MAX_AMOUNT), shares: optional(nullable(shares)) });
+
 export const command = tagged({ id }, {
   'group.edit': { changes: object({ name: optional(name), archived: optional(flag), members: optional(list(object({ id, name: optional(text({ max: MAX_MEMBER_NAME })), weight: optional(weight), active: optional(flag) }), MAX_MEMBERS)) }) },
   'member.add': { member: object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }) },
+  /** Crea una regla o la cambia. `replaces`: la que termina el día antes de que empiece esta. */
+  'repeat.set': { repeat: newRepeat, replaces: optional(repeatId) },
+  'repeat.pause': { repeat: repeatId, paused: flag },
+  'repeat.remove': { repeat: repeatId },
   'expense.create': { expense: newExpense },
   'expense.edit': { expense: id, changes: object({ kind: optional(kind), title: optional(name), date: optional(date), note: optional(note), payers: optional(payers), items: optional(list(object({ id, name: optional(name), amount: optional(amount), shares: optional(shares) }), MAX_ITEMS)) }) },
   'expense.delete': { expense: id },
@@ -51,15 +60,16 @@ export const command = tagged({ id }, {
 export type NewGroup = Infer<typeof newGroup>;
 export type Command = Infer<typeof command>;
 export type CommandOf<T extends Command['type']> = Extract<Command, { type: T }>;
-export type GroupCommand = CommandOf<'group.edit' | 'member.add'>;
+export type GroupCommand = CommandOf<'group.edit' | 'member.add' | 'repeat.set' | 'repeat.pause' | 'repeat.remove'>;
 export type ExpenseCommand = Exclude<Command, GroupCommand | CommandOf<'expense.create' | 'change.undo'>>;
 
 const seq = integer(0, Number.MAX_SAFE_INTEGER), member = object({ id, name: text({ max: MAX_MEMBER_NAME }), weight, active: flag });
-const groupFields = { name, currency: oneOf(...CURRENCIES), createdAt: when, seq, archived: flag, members: list(member, MAX_MEMBERS) };
+const repeat: Shape<Repeat> = object({ id: repeatId, title: name, note, every, from: date, until: nullable(date), paused: flag, payers, amount: integer(1, MAX_AMOUNT), shares: nullable(shares), next: nullable(date) });
+const groupFields = { name, currency: oneOf(...CURRENCIES), createdAt: when, seq, archived: flag, members: list(member, MAX_MEMBERS), repeats: optional(list(repeat, MAX_REPEATS)) };
 export const group: Shape<Group> = object({ id: groupId, ...groupFields });
 export const expense: Shape<ExpenseRecord> = object({
   id, kind, title: name, date, note, payers, items: list(object({ id, name, amount, shares }), MAX_ITEMS), extras: list(extra, MAX_EXTRAS),
-  deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq,
+  deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq, repeat: optional(repeatId),
 });
 const path = list(text({ max: 64 }), 6);
 export const clash = object({ path, expected: anything, current: anything });

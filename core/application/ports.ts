@@ -6,6 +6,8 @@ import type { Sequel, Trip } from './usage.ts';
 
 /** Hora actual en milisegundos. */
 export interface Clock { now(): number; }
+/** Qué día es para quien usa la aplicación, `AAAA-MM-DD`. */
+export interface Calendar { today(): string; }
 /** Identificadores imposibles de adivinar. */
 export interface Ids { next(): string; }
 /** Azar y resúmenes seguros. */
@@ -23,8 +25,8 @@ export interface Publisher { changed(group: string, seq: number): void; }
 
 /** Quién hace un cambio. `member`: qué participante es, si ya lo ha elegido. */
 export interface Actor { id: string; name: string; member: string | null; }
-/** Un gasto guardado. `weights` son los coeficientes que había al crearlo; `seq`, su último cambio. */
-export interface ExpenseRecord extends Expense { deleted: boolean; weights: Weight[]; createdAt: number; seq: number; }
+/** Un gasto guardado. `weights` son los coeficientes que había al crearlo; `seq`, su último cambio. `repeat`: la regla que lo apuntó. */
+export interface ExpenseRecord extends Expense { deleted: boolean; weights: Weight[]; createdAt: number; seq: number; repeat?: string | undefined; }
 /** Un renglón del historial. `id` es el de la orden que lo causó. `title`, el nombre del gasto en ese momento. `batch`: los gastos que entraron o salieron a la vez, sin repetir aquí lo que llevan. */
 export interface Change { id: string; seq: number; at: number; actor: Actor; type: string; expense: string | null; title: string; edits: Edit[]; undoes: string | null; batch?: string[] | undefined; }
 
@@ -42,6 +44,8 @@ export interface Gate { group: string; owner: string; password: string; deletedA
 export interface Tx {
   group(id: string): Promise<Group | null>;
   saveGroup(g: Group): Promise<void>;
+  /** Los grupos en los que ya toca apuntar algo que se repite. */
+  due(today: string): Promise<string[]>;
   expense(group: string, id: string): Promise<ExpenseRecord | null>;
   /** Los que han cambiado después de `since`, en el orden en que cambiaron. Incluye los borrados. */
   expenses(group: string, since?: number): Promise<ExpenseRecord[]>;

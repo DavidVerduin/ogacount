@@ -11,7 +11,7 @@ import { listener } from './adapters/http/listener.ts';
 import { openDb } from './adapters/sqlite/db.ts';
 import { sqliteStore } from './adapters/sqlite/store.ts';
 import { sqliteUsage } from './adapters/sqlite/usage.ts';
-import { randomIds, systemClock } from './adapters/system/system.ts';
+import { randomIds, systemCalendar, systemClock } from './adapters/system/system.ts';
 import { nodeVault } from './adapters/system/vault.ts';
 import { tricountSource } from './adapters/tricount/source.ts';
 import { loadConfig } from './config.ts';
@@ -19,7 +19,7 @@ import { loadConfig } from './config.ts';
 const config = loadConfig();
 const db = openDb(path.join(config.dataDir, 'ogacount.db'), { backups: config.backupsKept, maxMb: config.maxDbMb });
 const store = sqliteStore(db), clock = systemClock, live = liveService();
-const groups = groupService({ store, clock, publisher: live }), access = accessService({ store, clock, ids: randomIds, vault: nodeVault, policy: { signupsPerHour: config.signupsPerHour } }), usage = usageService({ log: sqliteUsage(db), clock, perHour: config.usagePerHour });
+const groups = groupService({ store, clock, calendar: systemCalendar, publisher: live }), access = accessService({ store, clock, ids: randomIds, vault: nodeVault, policy: { signupsPerHour: config.signupsPerHour } }), usage = usageService({ log: sqliteUsage(db), clock, perHour: config.usagePerHour });
 const foreign = foreignService({ store, clock, publisher: live, source: tricountSource(config.tricountUrl), access });
 const invented = await access.ensureAdmin(config.adminUsername, config.adminPassword);
 if (invented) {
@@ -31,6 +31,9 @@ const open = (port: number, remote: boolean) => { const s = listener(createApp({
 const servers = [open(config.port, false), ...(config.publicPort ? [open(config.publicPort, true)] : [])];
 const tidy = () => Promise.all([usage.purge(), access.purgeGroups()]).then(() => db.flush()).catch((e: unknown) => console.error('[limpieza]', e));
 void tidy(); setInterval(tidy, 864e5).unref();
+/** Los gastos que se repiten. Cada diez minutos: el día empieza a las doce, y el servidor pudo estar apagado. */
+const repeat = () => groups.repeat().catch((e: unknown) => console.error('[repetidos]', e));
+void repeat(); setInterval(repeat, 6e5).unref();
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => {
   void Promise.all(servers.map((x) => new Promise((r) => { x.close(r); x.closeIdleConnections(); }))).then(() => { db.close(); process.exit(0); });
   setTimeout(() => { for (const x of servers) x.closeAllConnections(); }, 1500).unref();

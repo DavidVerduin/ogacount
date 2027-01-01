@@ -14,14 +14,14 @@ const pause = () => new Promise<void>((r) => { setTimeout(r, 5); });
 
 /** Aplicación lista para usar con un grupo de Ana, Luis y Marta, y atajos para escribir tests cortos. */
 export async function scene(store: Store, weights: [number, number, number] = [1, 1, 1]) {
-  let now = 1000, n = 0; const seen: [string, number][] = [];
-  const app = groupService({ store, clock: { now: () => ++now }, publisher: { changed: (g, seq) => { seen.push([g, seq]); } } });
+  let now = 1000, n = 0; const seen: [string, number][] = [], day = { today: '2026-12-28' };
+  const app = groupService({ store, clock: { now: () => ++now }, calendar: { today: () => day.today }, publisher: { changed: (g, seq) => { seen.push([g, seq]); } } });
   await store.atomic((tx) => tx.saveGroup(buildGroup({ id: GROUP, name: 'Piso', members: ['ana', 'luis', 'marta'].map((id, i) => ({ id, name: id[0]!.toUpperCase() + id.slice(1), weight: weights[i]! })) }, 1000)));
   const run = (c: Body, actor = ANA): Promise<Result> => app.execute(GROUP, actor, { id: `c${++n}`, ...c } as Command);
   const dinner = (id = 'cena') => run({ type: 'expense.create', expense: { id, title: 'Cena', date: '2026-12-27', payers: [{ member: 'ana', amount: null }], items: [{ id: `${id}-vino`, name: 'Vino', amount: 1800, shares: [] }, { id: `${id}-carne`, name: 'Carne', amount: 1300, shares: [] }] } });
   const expense = async (id = 'cena') => (await app.read(GROUP)).expenses.find((e) => e.id === id)!;
   const who = async (item: string, id = 'cena') => (await expense(id)).items.find((i) => i.id === item)!.shares.map((s) => s.member);
-  return { app, run, dinner, expense, who, seen };
+  return { app, run, dinner, expense, who, seen, day };
 }
 
 export function storeSuite(name: string, open: () => Store): void {
@@ -53,6 +53,13 @@ export function storeSuite(name: string, open: () => Store): void {
       await tx.saveGroup(group('a')); await tx.saveGroup(group('b')); assert.equal(await tx.source('a'), null); await tx.saveSource('a', 'x'); await tx.saveSource('a', 'y'); assert.equal(await tx.source('a'), 'y'); assert.equal(await tx.source('b'), null);
       await tx.addChange('a', { ...change(1), batch: ['e1', 'e2'] }); await tx.addChange('a', change(2, 'e1')); await tx.addChange('a', change(3)); const of = async (expense: string) => (await tx.changes('a', { expense, limit: 9 })).map((c) => c.seq); assert.deepEqual(await of('e1'), [2, 1]); assert.deepEqual(await of('e2'), [1]); assert.deepEqual(await of('e'), []); assert.deepEqual((await tx.change('a', 'c1'))!.batch, ['e1', 'e2']);
       await tx.dropGroup('a'); await tx.saveGroup(group('a')); assert.equal(await tx.source('a'), null);
+    });
+  });
+  it('sabe en qué grupos toca apuntar algo', async () => {
+    const s = open(), r = { id: 'r', title: 'Luz', note: '', every: 'month' as const, from: '2027-01-05', until: null, paused: false, payers: [], amount: 1, shares: null, next: '2027-01-05' as string | null };
+    await s.atomic(async (tx) => {
+      for (const [id, x] of Object.entries({ si: { repeats: [{ ...r, next: null }, r, { ...r, id: 'q' }] }, pausa: { repeats: [{ ...r, paused: true }] }, fin: { repeats: [{ ...r, next: null }] }, vacio: { repeats: [] }, sin: {}, archivado: { archived: true, repeats: [r] } })) await tx.saveGroup({ ...group(id), ...x });
+      assert.deepEqual(await tx.due('2027-01-04'), []); assert.deepEqual(await tx.due('2027-01-05'), ['si']); assert.deepEqual(await tx.due('2028-01-01'), ['si']);
     });
   });
   it('un fallo no deja nada a medias y nadie ve una operación sin terminar', async () => {

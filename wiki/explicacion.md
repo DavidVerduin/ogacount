@@ -33,6 +33,22 @@ Importe, nombre y «Guardar». Ya viene puesto que pagas tú, hoy y entre todos;
 
 En la lista, cada gasto enseña tu parte. El buscador mira nombres, notas, personas e importes. Toca un gasto para cambiarlo, duplicarlo o borrarlo.
 
+## Lo que se repite
+El alquiler, internet, el gimnasio… Al apuntar el gasto, cambia «No se repite» por cada semana, cada mes o cada año, y guarda. A partir de ahí se apunta solo.
+
+- **El día 31** es el último día en los meses que no llegan, y vuelve a ser 31 en los demás.
+- **Si empezó antes,** pon su fecha y se apuntan también los que ya han pasado, hasta un año atrás. Antes de guardar te dice cuántos.
+- **Te enteras:** sale en el historial y cuenta entre los cambios desde tu última visita. En la lista lleva el símbolo ⇄.
+
+Están todos en *Ajustes del grupo → Lo que se repite*. Al tocar uno:
+
+- **Cambiarlo** vale para los siguientes. Los que ya están apuntados no cambian.
+- **Cambiarlo desde más adelante:** pon otra fecha de las que le tocan. Hasta ese día sigue como estaba.
+- **Pausar:** lo que toque mientras tanto no se apunta, tampoco después.
+- **La papelera** deja de repetirlo. Lo apuntado se queda.
+
+Si se reparte «Entre todos», cuenta con quienes haya en el grupo cada vez. Hace falta conexión para crearlo o cambiarlo, pero no para que se apunte.
+
 ## Repartir un ticket
 En «Añadir gasto», pon el importe y el nombre y pulsa «Repartir por líneas».
 

@@ -14,6 +14,7 @@ export function memoryStore(): Store {
   const view = (d: Data): Tx => ({
     group: async (id) => copy(d.groups[id] ?? null),
     saveGroup: async (g) => { d.groups[g.id] = copy(g); },
+    due: async (today) => Object.values(d.groups).filter((g) => !g.archived && g.repeats?.some((r) => !r.paused && r.next !== null && r.next <= today)).map((g) => g.id),
     expense: async (g, id) => copy(d.expenses[g]?.[id] ?? null),
     expenses: async (g, since = 0) => copy(Object.values(d.expenses[g] ?? {}).filter((e) => e.seq > since).sort((a, b) => a.seq - b.seq)),
     saveExpense: async (g, e) => { (d.expenses[g] ??= {})[e.id] = copy(e); },
