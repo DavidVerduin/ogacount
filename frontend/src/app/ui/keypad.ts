@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, output } from '@angular/core';
 import { Icon } from './icon';
 
 /** Teclado de importes. También escucha el teclado físico, salvo cuando se escribe en otro campo o hay un panel abierto. */
@@ -12,10 +12,11 @@ export class Keypad {
   readonly key = output<string>(); readonly enter = output<void>();
   readonly keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', ',', '0', 'borrar', '+'];
   readonly names: Record<string, string | null> = { '÷': 'Dividir', '×': 'Multiplicar', '−': 'Restar', '+': 'Sumar', ',': 'Coma', borrar: 'Borrar cifra' };
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   physical(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as HTMLElement).closest?.('input,select,textarea')) return;
+    if (this.host.closest('[inert]') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as HTMLElement).closest?.('input,select,textarea')) return;
     const k = ({ '.': ',', '*': '×', '/': '÷', '-': '−', Backspace: 'borrar', Delete: 'vaciar' } as Record<string, string>)[e.key] ?? e.key;
-    if (e.key === 'Enter') { if (!(e.target as HTMLElement).closest?.('button,a')) { e.preventDefault(); this.enter.emit(); } return; }
+    if (e.key === 'Enter') { if (!(e.target as HTMLElement).closest?.('button,a,tour-view')) { e.preventDefault(); this.enter.emit(); } return; }
     if (/^\d$/.test(k) || this.keys.includes(k) || k === 'vaciar') { e.preventDefault(); this.key.emit(k); }
   }
 }

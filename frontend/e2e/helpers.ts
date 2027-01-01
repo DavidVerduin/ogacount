@@ -13,6 +13,7 @@ export async function fits(page: Page, name = '') {
 }
 /** Reglas WCAG 2.2 AA que se pueden comprobar de forma automática, y tamaño mínimo de lo que se toca. */
 export async function a11y(page: Page, name = '') {
+  await page.locator('main').first().waitFor(); // con la pantalla aún sin dibujar, mediría una página vacía
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((x) => `${x.target} ${x.any[0]?.message ?? ''}`).join(' | ')}`), `accesibilidad en ${name}`).toEqual([]);
   const small = await page.locator('button:visible, a.btn:visible, input:visible:not([type=checkbox]):not([type=radio]), select:visible').evaluateAll((l) => l.map((e) => { const b = e.getBoundingClientRect(); return { h: Math.round(b.height), w: Math.round(b.width), t: (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30) }; }).filter((b) => b.h < 44 || b.w < 44));

@@ -11,6 +11,7 @@ import { Here } from '../core/here';
 import { canShare, copy, share } from '../core/share';
 import { Toast } from '../core/toast';
 import { IDLE, Usage, type Track } from '../core/usage';
+import { Tour } from '../tour/tour';
 import { Archived } from '../ui/archived';
 import { Icon } from '../ui/icon';
 import { PaymentForm, type Payment } from '../ui/payment';
@@ -23,10 +24,10 @@ import { Topbar } from '../ui/topbar';
   selector: 'page-balances', imports: [Archived, RouterLink, Icon, PaymentForm, Sheet, Standing, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (data.group(); as g) { <ui-topbar [back]="'/g/' + group()" heading="Saldos"/><main class="page"><ui-archived/>
       @if (open().length) { <section class="panel"><h2>{{ open().length === 1 ? 'Un ticket a medias' : open().length + ' tickets a medias' }}</h2><p>Lo que falta por repartir cuenta, de momento, como de quien pagó.</p><ul>@for (e of open(); track e.id) { <li><a class="to" [routerLink]="['/g', g.id, 'ticket', e.id]"><span class="grow"><b>{{ e.title }}</b><span class="small miss">{{ e.missing }}</span></span><ui-icon name="next"/></a></li> }</ul></section> }
-      <section class="panel" aria-live="polite">@if (transfers().length) { <h2>Para quedar en paz</h2><ul>@for (t of transfers(); track t.from + t.to) { <li><p class="grow">{{ t.text }} <b class="num">{{ t.cash }}</b></p>@if (!data.closed()) { <button class="btn" type="button" (click)="start(t)" [attr.aria-label]="'Marcar como pagado: ' + t.text + ' ' + t.cash">Marcar como pagado</button> }</li> }</ul>
-        <button class="btn" type="button" (click)="send()"><ui-icon [name]="canShare ? 'share' : 'copy'"/>{{ canShare ? 'Enviar resumen' : 'Copiar resumen' }}</button> } @else { <h2>Estáis en paz</h2><p class="muted">Nadie debe nada a nadie.</p> }</section>
-      <section class="panel"><h2>Saldo de cada uno</h2><ul>@for (m of people(); track m.id) { <li><a class="to" [routerLink]="['/g', g.id, 'saldos', m.id]" (click)="trip.tap('why')"><span class="grow">{{ m.name }}@if (m.id === me()) {&ngsp;<span class="badge">tú</span>}</span><ui-standing [amount]="m.amount" [currency]="g.currency" [self]="m.id === me()"/><ui-icon name="next"/></a></li> }</ul><p class="small muted">Toca a alguien para ver de qué gastos sale su saldo.</p></section>
-      @if (g.members.length > 1 && !g.archived) { <button class="btn" type="button" (click)="start({})">Apuntar otro pago</button> }</main>
+      <section class="panel" aria-live="polite">@if (transfers().length) { <h2>Para quedar en paz</h2><ul data-tour="pagos">@for (t of transfers(); track t.from + t.to) { <li><p class="grow">{{ t.text }} <b class="num">{{ t.cash }}</b></p>@if (!data.closed()) { <button class="btn" type="button" (click)="start(t)" [attr.aria-label]="'Marcar como pagado: ' + t.text + ' ' + t.cash">Marcar como pagado</button> }</li> }</ul>
+        <button class="btn" type="button" data-tour="resumen" (click)="send()"><ui-icon [name]="canShare ? 'share' : 'copy'"/>{{ canShare ? 'Enviar resumen' : 'Copiar resumen' }}</button> } @else { <h2>Estáis en paz</h2><p class="muted">Nadie debe nada a nadie.</p> }</section>
+      <section class="panel"><h2>Saldo de cada uno</h2><ul data-tour="personas">@for (m of people(); track m.id) { <li><a class="to" [routerLink]="['/g', g.id, 'saldos', m.id]" (click)="trip.tap('why')"><span class="grow">{{ m.name }}@if (m.id === me()) {&ngsp;<span class="badge">tú</span>}</span><ui-standing [amount]="m.amount" [currency]="g.currency" [self]="m.id === me()"/><ui-icon name="next"/></a></li> }</ul><p class="small muted">Toca a alguien para ver de qué gastos sale su saldo.</p></section>
+      @if (g.members.length > 1 && !g.archived) { <button class="btn" type="button" data-tour="otro" (click)="start({})">Apuntar otro pago</button> }</main>
     <ui-sheet #sheet [heading]="editing() ? 'Modificar pago' : 'Apuntar un pago'" (closed)="closed()">@if (form(); as f) { <ui-payment [members]="g.members" [start]="f" [old]="!!editing()" [currency]="g.currency" [pending]="pending()" [busy]="busy()" (saved)="save($event)" (removed)="remove()"/> }</ui-sheet> }`,
   styles: `ul{list-style:none;padding:0;display:grid} li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem;padding:.45rem 0;border-top:1px solid var(--line)} li:first-child{border:0} li p{flex:100 1 12rem;overflow-wrap:anywhere} li .btn{flex:1 1 auto} .to{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .8rem;min-height:48px;color:var(--text);text-decoration:none;overflow-wrap:anywhere} .to .grow{flex:1 1 7rem} .to ui-icon{color:var(--muted)} .miss{display:block;color:var(--warn);font-weight:600}`,
 })
@@ -45,7 +46,7 @@ export class BalancesPage implements OnInit {
   readonly pending = computed(() => { const skip = this.editing()?.id; return settle(balances(this.data.expenses().filter((e) => e.id !== skip), this.data.group()!.members.map((m) => m.id))); });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.trip.end());
+    const ref = inject(DestroyRef); ref.onDestroy(() => this.trip.end()); inject(Tour).at('saldos', ref, () => !this.pago() && !!this.transfers().length && !this.data.closed());
     afterNextRender(() => { const e = this.data.expense(this.pago() ?? ''); if (e?.kind !== 'transfer' || e.deleted || this.data.closed()) return; this.editing.set(e); this.show({ from: e.payers[0]!.member, to: e.items[0]!.shares[0]!.member, amount: e.items[0]!.amount, date: e.date }); });
   }
   /** Modificar un pago que ya estaba no es liquidar: no se mide. */

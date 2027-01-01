@@ -24,6 +24,8 @@ export function usageQueue({ shelf, prefix, now, send, max = 200 }: QueueDeps) {
   return {
     /** Guarda el recorrido en curso, por si la aplicación se cierra. */
     keep: (t: Trip) => safe(() => shelf.setItem(draft + t.id, JSON.stringify({ at: now(), trip: t })), undefined),
+    /** Como si no hubiera empezado. */
+    forget: (id: string) => drop(draft + id),
     push(t: Trip) { drop(draft + t.id); add({ trip: t }); },
     follow: (s: Sequel) => add({ sequel: s }),
     /** Los que quedaron a medias hace rato se dan por terminados como estaban. */

@@ -21,11 +21,12 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T26 | Copias automáticas | Fusionada |
 | T12 | Importar de Tricount | Fusionada |
 | T16 | Uso sin conexión | Fusionada |
-| T28 | Aplicación de Android | En PR |
+| T28 | Aplicación de Android | Fusionada |
+| T29 | Tutoriales | En PR |
 | T11 | Publicar en internet e instalar | Aparcada por el propietario: de momento, Tailscale normal |
 | T13 | Foto del ticket | Espera al propietario |
 
-Después van, en este orden: el tutorial (T29), el retoque visual como en Ogaspendio (T30), T17, T18, T19, T20 y T15. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
+Después van, en este orden: el retoque visual como en Ogaspendio (T30), T17, T18, T19, T20 y T15. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
 
 ## Pendiente del propietario
 - Importar su grupo de Tricount desde «Grupo nuevo» (T12).

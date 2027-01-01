@@ -86,5 +86,8 @@ La misma interfaz, construida una vez, va dentro de la aplicación con Capacitor
 - **También lo que se deja a medias:** al pasar a segundo plano se envía cómo va. Si se vuelve y se termina, la versión completa sustituye a esa.
 - El detalle se borra a los 180 días y quedan totales por día.
 
+## Tutoriales
+Los pasos son datos (`frontend/src/app/tour/steps.ts`) y señalan los controles de verdad. Al practicar, el ticket se calcula con las mismas funciones que un cambio real, pero la orden no se envía; en un gasto, se recupera lo que había. Una prueba recorre todos los pasos en móvil y ordenador: **al cambiar el nombre de un control o un `data-tour`, hay que revisarlos**.
+
 ## Accesibilidad
 Cada pantalla se comprueba en cada PR: reglas WCAG 2.2 AA, contraste en los seis temas, botones de al menos 44 píxeles y texto al 200 % sin que nada se salga.

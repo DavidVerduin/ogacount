@@ -14,11 +14,12 @@ const VERSION = typeof APP_VERSION === 'string' ? APP_VERSION : 'desarrollo';
 export interface Track<J extends Journey> {
   tap(c: Control<J>): void; field(c: Control<J>, empty?: boolean): void; error(c: Control<J>): void;
   /** Lo que se ha guardado: si se deshace o se corrige enseguida, se anota. */ saved(x: { change: string | undefined; expense: string }): void;
+  /** No cuenta: era una práctica. */ drop(): void;
   /** Sin `result`, como diga `closing`. Terminarlo otra vez no hace nada. */ end(result?: Outcome<J>): void;
 }
 const nothing = () => {};
 /** El de quien no quiere que se mida. */
-export const IDLE: Track<any> = { tap: nothing, field: nothing, error: nothing, saved: nothing, end: nothing };
+export const IDLE: Track<any> = { tap: nothing, field: nothing, error: nothing, saved: nothing, drop: nothing, end: nothing };
 interface Open { id: string; type: Journey; trip: () => Trip; pause(): void; resume(): void; undo(): void; sequel?: Sequel; }
 
 /**
@@ -48,6 +49,7 @@ export class Usage {
     return {
       tap: rec.tap, field: rec.field, error: rec.error,
       saved: (x) => { if (this.open.has(o)) this.done = [...this.done.slice(-20), { id, ...x, at: Date.now() }]; },
+      drop: () => { if (this.open.delete(o)) this.queue.forget(id); },
       end: (result) => { if (!this.open.delete(o)) return; this.queue.push(now(result)); if (o.sequel) this.queue.follow(o.sequel); void this.queue.flush(); },
     };
   }

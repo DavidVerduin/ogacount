@@ -92,6 +92,11 @@ En los ajustes del grupo (el engranaje): a partes iguales, por porcentaje o por 
 
 «Por partes» sirve para familias: quien viene con un niño pone 2 y los demás, 1.
 
+## Tutoriales
+El grupo, añadir un gasto, el ticket, los saldos y los ajustes del grupo tienen cada uno el suyo. Se ofrece la primera vez que abres la pantalla, sobre los botones de verdad, y lo que practicas no se guarda.
+
+Puedes decir «Ahora no» o «No ofrecer más tutoriales». Para verlos otra vez: *Ajustes del grupo → Tutoriales*. Con cuenta no se repiten en tus otros dispositivos.
+
 ## Colores
 En «Ajustes»: seis temas, o automático según el modo claro u oscuro del sistema. Con cuenta, el tema te sigue a todos tus dispositivos.
 

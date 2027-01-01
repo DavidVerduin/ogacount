@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { applyToExpense } from '@core/application/apply';
+import type { ExpenseCommand } from '@core/application/contract';
+import type { ExpenseRecord } from '@core/application/ports';
 import { breakdown, extraName, isTicket, type Extra, type Item } from '@core/domain/expense';
 import { joinWeight, weightsFor } from '@core/domain/group';
 import { money } from '@core/domain/money';
@@ -15,6 +18,7 @@ import { Toast } from '../core/toast';
 import { IDLE, Usage, type Track } from '../core/usage';
 import { dayName } from '../core/when';
 import { ExtraEditor } from '../ui/extra-editor';
+import { Tour } from '../tour/tour';
 import { Archived } from '../ui/archived';
 import { Icon } from '../ui/icon';
 import { LineEditor } from '../ui/line-editor';
@@ -35,7 +39,7 @@ import { Dock } from '../ui/dock';
       @if (!data.closed()) { @if (empty(); as n) { <button class="btn" type="button" (click)="everyone(n)"><ui-icon name="users"/>Entre todos: {{ n === 1 ? 'la línea sin nadie' : 'las ' + n + ' sin nadie' }}</button> }
       <form class="panel" (submit)="$event.preventDefault(); add()" aria-label="Añadir una línea"><div class="new"><input #what class="input" [value]="name()" (input)="name.set($any($event.target).value)" (keydown.enter)="next($event)" (paste)="pasted($event)" maxlength="120" placeholder="3 cañas" aria-label="Qué es" autocomplete="off" enterkeyhint="next"><input #price class="input num" [value]="amount()" (input)="amount.set($any($event.target).value)" maxlength="12" placeholder="7,50" aria-label="Importe de la línea" inputmode="decimal" autocomplete="off" enterkeyhint="done"><button class="btn primary icon" aria-label="Añadir línea"><ui-icon name="plus"/></button></div>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }@if (lack() > 0 && e.items.length) { <button class="btn ghost" type="button" (click)="rest()">Añadir lo que falta: {{ cash(lack()) }}</button> }</form>
-      <div class="acts"><button class="btn" type="button" (click)="paste('')">Pegar ticket</button><button class="btn" type="button" (click)="openExtra(null)">Propina o descuento</button>@if (e.items.length) { <button class="btn ghost" type="button" (click)="simplify()">Dejarlo en un solo importe</button> }</div> }<a class="btn ghost" [routerLink]="['/g', group(), 'historial']" [queryParams]="{ gasto: e.id }">Ver historial</a></main>
+      <div class="acts"><button class="btn" type="button" (click)="paste('')">Pegar ticket</button><button class="btn" type="button" data-tour="propina" (click)="openExtra(null)">Propina o descuento</button>@if (e.items.length) { <button class="btn ghost" type="button" (click)="simplify()">Dejarlo en un solo importe</button> }</div> }<a class="btn ghost" [routerLink]="['/g', group(), 'historial']" [queryParams]="{ gasto: e.id }">Ver historial</a></main>
     <footer uiDock><div><output aria-live="polite">Te tocan <b class="num">{{ mine() }}</b></output><button class="btn" type="button" (click)="trip.tap('totals'); totals.open()">Ver a todos</button></div></footer>
     <ui-sheet #totals heading="Lo de cada uno"><ui-totals [expense]="e" [result]="result()" [members]="members()" [me]="me()" [currency]="currency()"/></ui-sheet>
     <ui-sheet #sheet [heading]="line()?.name ?? ''" (closed)="line.set(null)">@if (line(); as i) { <ui-line [item]="i" [expense]="e.id" [members]="people()" [weights]="weights()" [currency]="currency()" (orders)="sheet.close(); send($event)" (cutting)="sheet.close(); data.say($event, 'Separado en unidades')" (removing)="sheet.close(); data.say($event, 'Línea borrada')"/> }</ui-sheet>
@@ -47,12 +51,13 @@ import { Dock } from '../ui/dock';
     footer{position:fixed;inset:auto 0 0;background:var(--surface);border-top:1px solid var(--line);padding:.6rem 1rem calc(.6rem + var(--bottom))} footer div{max-width:688px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem 1rem} footer output{font-size:1.1rem} footer b{font-size:1.35rem}`,
 })
 export class TicketPage implements OnInit {
-  private readonly usage = inject(Usage); trip: Track<'ticket'> = IDLE;
+  private readonly usage = inject(Usage); private readonly tour = inject(Tour); private readonly ref = inject(DestroyRef); trip: Track<'ticket'> = IDLE;
+  /** Lo que se toca practicando en el tutorial: se ve cómo quedaría, pero no se envía. */ private readonly trial = signal<LiveOrder[]>([]); private practice = false;
   readonly data = inject(Data); readonly live = inject(Live); private readonly here = inject(Here); private readonly router = inject(Router); private readonly toast = inject(Toast);
   readonly group = input.required<string>(); readonly expense = input.required<string>();
   private readonly what = viewChild<ElementRef<HTMLInputElement>>('what'); private readonly price = viewChild<ElementRef<HTMLInputElement>>('price'); private readonly sheet = viewChild<Sheet>('sheet'); private readonly more = viewChild<Sheet>('more'); private readonly bulk = viewChild<Sheet>('bulk');
   readonly me = computed(() => this.here.lobby()?.me ?? null); readonly currency = computed(() => this.data.group()!.currency); readonly cash = (c: number) => money(c, this.currency());
-  readonly ticket = computed(() => { const e = this.data.expense(this.expense()); return e && !e.deleted && isTicket(e) ? e : null; });
+  readonly ticket = computed(() => { const e = this.data.expense(this.expense()); return e && !e.deleted && isTicket(e) ? this.tried(e) : null; });
   readonly result = computed(() => breakdown(this.ticket()!)); readonly weights = computed(() => weightsFor(this.data.group()!, this.ticket()!.weights)); readonly members = computed(() => this.data.group()!.members);
   /** Quienes participan ahora y quienes ya estaban apuntados a la línea abierta. */ readonly people = computed(() => this.members().filter((m) => m.active || this.line()?.shares.some((s) => s.member === m.id)));
   private readonly name$ = (id: string) => this.data.members().get(id)?.name ?? 'Alguien';
@@ -64,9 +69,11 @@ export class TicketPage implements OnInit {
   readonly rows = computed(() => { const b = this.result(), me = this.me() ?? ''; return this.ticket()!.items.map((item) => { const p = b.items.get(item.id)!, mine = p.shares.has(me); return { item, mine, amount: this.cash(item.amount), part: mine && item.shares.length > 1 ? `tú ${this.cash(p.shares.get(me)!)}` : '', people: this.names(item) + (item.shares.length && p.unassigned ? ` · ${this.cash(p.unassigned)} sin asignar` : '') }; }); });
   readonly extras = computed(() => { const b = this.result(), me = this.me() ?? ''; return this.ticket()!.extras.map((extra) => { const v = b.extras.get(extra.id)!.shares.get(me); return { extra, name: extraName(extra.kind), amount: this.cash(extra.kind === 'discount' ? -extra.amount : extra.amount), how: extra.shares ? 'entre todos' : 'según lo que toma cada uno', part: v ? `tú ${this.cash(v)}` : '' }; }); });
   readonly line = signal<Item | null>(null); readonly extra = signal<Extra | null>(null); readonly extraOpen = signal(false); readonly clip = signal(''); readonly name = signal(''); readonly amount = signal(''); readonly error = signal('');
-  constructor() { inject(DestroyRef).onDestroy(() => this.trip.end()); effect(() => { if (this.ticket()) return; const e = this.data.expense(this.expense()); untracked(() => { if (e?.deleted) this.toast.show(`«${e.title}» está borrado`); void this.router.navigate(e && !e.deleted ? ['/g', this.group(), 'gasto', e.id] : ['/g', this.group()], { replaceUrl: true }); }); }); }
+  constructor() { this.ref.onDestroy(() => this.trip.end()); effect(() => { const on = this.tour.id() === 'ticket'; untracked(() => { if (on) { this.practice = true; this.trip.drop(); this.trip = IDLE; } else if (this.practice) { this.practice = false; this.trial.set([]); this.measure(); } }); }); effect(() => { if (this.ticket()) return; const e = this.data.expense(this.expense()); untracked(() => { if (e?.deleted) this.toast.show(`«${e.title}» está borrado`); void this.router.navigate(e && !e.deleted ? ['/g', this.group(), 'gasto', e.id] : ['/g', this.group()], { replaceUrl: true }); }); }); }
 
-  ngOnInit() { if (this.ticket()) this.trip = this.usage.start('ticket', (touched) => (!touched ? 'looked' : !this.ticket() || (this.ticket()!.items.length && !this.gaps().length) ? 'settled' : 'pending')); }
+  ngOnInit() { const lines = !!this.ticket()?.items.length; this.measure(); this.tour.at('ticket', this.ref, () => lines && !this.data.closed()); }
+  private tried(e: ExpenseRecord) { try { return this.trial().reduce((x, o) => applyToExpense(x, { id: '', ...o } as ExpenseCommand, this.data.group()!), e); } catch { return e; } } // otra persona puede haber borrado la línea
+  private measure() { if (this.ticket()) this.trip = this.usage.start('ticket', (touched) => (!touched ? 'looked' : !this.ticket() || (this.ticket()!.items.length && !this.gaps().length) ? 'settled' : 'pending')); }
 
   /** «tú y Luis», «Todos», «Ana, tú y 3 más». Con importe fijo, se dice. */
   private names(i: Item): string {
@@ -76,7 +83,7 @@ export class TicketPage implements OnInit {
     return l.length === 1 ? l[0]! : `${head.join(', ')} y ${l.length > 4 ? `${l.length - 3} más` : l.at(-1)}`;
   }
   toggle(i: Item) {
-    const member = this.me()!, s = i.shares.find((x) => x.member === member), at = { expense: this.expense(), item: i.id, member }; this.trip.tap(s ? 'leave' : 'join'); if (!s) return this.data.tap({ type: 'item.join', ...at });
+    const member = this.me()!, s = i.shares.find((x) => x.member === member), at = { expense: this.expense(), item: i.id, member }; if (this.tour.id()) return this.trial.update((l) => [...l, { type: s ? 'item.leave' : 'item.join', ...at }]); this.trip.tap(s ? 'leave' : 'join'); if (!s) return this.data.tap({ type: 'item.join', ...at });
     // Si tenía algo puesto a mano, quitarse lo pierde: se ofrece deshacer.
     const order: LiveOrder = { type: 'item.leave', ...at }; return s.mode === 'fixed' || s.value !== joinWeight(this.weights(), member) ? this.data.say(order, `Ya no estás en ${i.name}`) : this.data.tap(order);
   }

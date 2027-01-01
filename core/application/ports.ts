@@ -28,8 +28,8 @@ export interface ExpenseRecord extends Expense { deleted: boolean; weights: Weig
 /** Un renglón del historial. `id` es el de la orden que lo causó. `title`, el nombre del gasto en ese momento. `batch`: los gastos que entraron o salieron a la vez, sin repetir aquí lo que llevan. */
 export interface Change { id: string; seq: number; at: number; actor: Actor; type: string; expense: string | null; title: string; edits: Edit[]; undoes: string | null; batch?: string[] | undefined; }
 
-/** Lo que cada uno elige para sí. `help`: ya ha visto la ayuda. `usage`: a falso, no quiere que se mida cómo usa la aplicación. */
-export interface Prefs { theme?: string | undefined; help?: boolean | undefined; usage?: boolean | undefined; }
+/** Lo que cada uno elige para sí. `tours`: tutoriales que ya ha visto. `usage`: a falso, no quiere que se mida cómo usa la aplicación. */
+export interface Prefs { theme?: string | undefined; tours?: string[] | undefined; usage?: boolean | undefined; }
 export interface User { id: string; username: string; displayName: string; passwordHash: string; role: 'admin' | 'user'; disabled: boolean; createdAt: number; prefs: Prefs; }
 /** Un navegador que ha entrado. `user` a `null`: invitado. */
 export interface Session { id: string; digest: string; user: string | null; expiresAt: number; }
