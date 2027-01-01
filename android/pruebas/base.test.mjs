@@ -21,7 +21,7 @@ test('T28 · con la invitación compartida desde otra aplicación entra sin cuen
 });
 
 test('T28 · una versión nueva se instala encima sin perder la sesión, lo visto ni lo pendiente', async () => {
-  reset(1); const g = await server.group(); share(g.message); let app = await web(); await join(app, g); airplane(true); await spend(app, '3', 'Café'); await sleep(1500); app.close(); stop();
+  reset(1); const g = await server.group(); share(g.message); let app = await web(); await join(app, g); airplane(true); await spend(app, '3', 'Café'); await until('queda pendiente', () => app.eval("!!document.querySelector('[aria-label*=\"1 cambio por enviar\"]')")); app.close(); stop();
   upgrade(2); assert.equal(installed(), 2); app = await open(); await app.tap(g.name); await app.see('Café'); airplane(false); await online(); await until('llega', async () => (await g.titles()).length === 1); app.close();
 });
 

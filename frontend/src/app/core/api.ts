@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { CapacitorHttp } from '@capacitor/core';
 import type { Command } from '@core/application/contract';
 import { native } from './native';
+import { shelf } from './shelf';
 
 /** Si el servidor contestó la última vez que se le habló. */
 export const online = signal(navigator.onLine);
@@ -13,9 +14,9 @@ const LIMIT = 60_000;
 export interface Access { server: string; key: string; }
 const KEY = 'ogacount.acceso';
 let access: Access | null = null;
-if (native) try { access = JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { /* como si fuera nueva */ }
+if (native) try { access = JSON.parse(shelf.getItem(KEY) ?? 'null'); } catch { /* como si fuera nueva */ }
 export const accessOf = () => access;
-export function keepAccess(a: Access) { access = a; localStorage.setItem(KEY, JSON.stringify(a)); }
+export function keepAccess(a: Access) { access = a; shelf.setItem(KEY, JSON.stringify(a)); }
 /** Con qué dirección se llega desde fuera a lo que se ve aquí. */
 export const origin = () => (native ? (access?.server ?? '') : location.origin);
 

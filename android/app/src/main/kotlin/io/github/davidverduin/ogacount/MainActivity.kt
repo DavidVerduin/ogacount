@@ -21,6 +21,7 @@ class MainActivity : BridgeActivity() {
         installSplashScreen().setKeepOnScreenCondition { !painted && SystemClock.uptimeMillis() - start < 5000 }
         registerPlugin(ScreenPlugin::class.java)
         registerPlugin(VersionPlugin::class.java)
+        registerPlugin(ShelfPlugin::class.java)
         registerPlugin(FilesPlugin::class.java)
         registerPlugin(LinkPlugin::class.java)
         registerPlugin(LivePlugin::class.java)

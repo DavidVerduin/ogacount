@@ -3,6 +3,7 @@ import type { Result } from '@core/application/contract';
 import { outbox, type Reply, type Waiting } from '@core/application/outbox';
 import type { Change } from '@core/application/ports';
 import { ApiError, get, online } from './api';
+import { shelf } from './shelf';
 import { Toast } from './toast';
 
 /** Quien da una orden espera esto como mucho. Después sigue a lo suyo, y la orden también. */
@@ -16,7 +17,7 @@ interface Asker { kept: boolean; tries: number; ok(r: Result | null): void; no(e
 @Injectable({ providedIn: 'root' })
 export class Queue {
   private readonly toast = inject(Toast);
-  private readonly box = outbox({ shelf: localStorage, prefix: 'ogacount.cola', now: Date.now, changed: () => this.all?.set(this.box.list) });
+  private readonly box = outbox({ shelf, prefix: 'ogacount.cola', now: Date.now, changed: () => this.all?.set(this.box.list) });
   readonly all = signal<readonly Waiting[]>(this.box.list);
   /** Quienes aún esperan respuesta: su orden está en camino y no hace falta contarla. */ private readonly askers = new Map<string, Asker>(); private readonly asked = signal<ReadonlySet<string>>(new Set());
   readonly waiting = computed(() => this.all().filter((w) => w.failed === null && !this.asked().has(w.command.id)));

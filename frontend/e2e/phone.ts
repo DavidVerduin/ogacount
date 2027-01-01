@@ -24,6 +24,8 @@ export async function phone(browser: Browser, _info: TestInfo, code = 3) {
       CapacitorHttp: { request: async (o) => { const r = await w.androidHttp(o); if (!r) throw new Error('no se llega'); return r; } },
       Version: { get: () => ({ code: version }) }, Screen: { bars: () => undefined }, Files: { save: () => ({ saved: true }) }, Link: { share: () => undefined }, Live: { open: (o) => w.androidLive(o), close: () => w.androidLive(null) },
     };
+    // El almacén nativo, aparte del de la web: si algo importante se guarda en el que no es, se nota.
+    w.OgaShelf = { all: () => JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('nativo:')).map(([k, v]) => [k.slice(7), v]))), set: (k: string, v: string | null) => { if (v === null) localStorage.removeItem(`nativo:${k}`); else localStorage.setItem(`nativo:${k}`, v); return true; } };
     w.fire = (name: string, x: unknown) => { if (listeners[name]) listeners[name](x); else (waiting[name] ??= []).push(x); };
     w.CapacitorCustomPlatform = { name: 'android' };
     w.Capacitor = {
@@ -38,7 +40,7 @@ export async function phone(browser: Browser, _info: TestInfo, code = 3) {
     /** Lo último que la interfaz pidió a esa función nativa. */ last: (name: string) => page.evaluate((n) => (window as any).calls.filter((c: unknown[]) => c[0] === n).at(-1)?.[1], name),
     /** Pulsa «atrás» como lo hace Android. */ back: async () => { const r = await page.evaluate(() => (window as any).ogaBack()); if (r === 'atras') await page.goBack(); return r as string; },
     /** Otra aplicación abre o comparte un enlace con esta. */ give: (text: string) => page.evaluate((t) => (window as any).fire('open', { text: t }), text),
-    access: () => page.evaluate(() => JSON.parse(localStorage.getItem('ogacount.acceso') ?? 'null')) as Promise<{ server: string; key: string } | null>,
+    access: () => page.evaluate(() => JSON.parse(localStorage.getItem('nativo:ogacount.acceso') ?? 'null')) as Promise<{ server: string; key: string } | null>,
     enter: async (username: string, password: string, server = HOME) => { if (!/entrar/.test(page.url())) await page.getByRole('link', { name: 'Entrar con mi cuenta' }).click(); await page.getByLabel('Dirección de tu servidor').fill(server); await page.getByLabel(/^Usuario/).fill(username); await page.getByLabel(/^Contraseña/).fill(password); await page.getByRole('button', { name: 'Entrar', exact: true }).click(); },
   };
 }

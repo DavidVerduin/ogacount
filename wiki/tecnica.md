@@ -64,6 +64,7 @@ La misma interfaz, construida una vez, va dentro de la aplicación con Capacitor
 - **Dirección:** la escribe cada persona o llega con el enlace. Sin cifrar, solo se admiten direcciones de casa o de Tailscale (`core/application/address.ts`).
 - **Peticiones y avisos en vivo** salen por la parte nativa. El servidor no abre nada a otros orígenes.
 - **Sesión:** una llave en `Authorization: Bearer`, también para quien entra sin cuenta. Para recibirla, la aplicación envía `X-Ogacount-App` y el servidor contesta con `X-Ogacount-Key`, nunca a un navegador.
+- **Lo que no se puede perder** (lo apuntado sin enviar, la llave y los borradores) lo escribe la parte nativa al momento. El almacén de la web tarda unos segundos en llegar al disco, y Android puede cerrar la aplicación antes.
 - **Otra dirección del mismo servidor:** `/version` da un número que cambia en cada arranque. Si dos direcciones dicen el mismo, son el mismo servidor y el enlace se abre sin más.
 - **Publicación:** el CI la prueba en un móvil emulado, la firma y la deja en «Releases» antes de publicar la imagen, que lleva su número. Con él avisa de que hay versión nueva.
 - **Compilarla y probarla aquí:** `scripts/android.sh scripts/apk.sh debug 1`, lo mismo con `2`, `scripts/android.sh movil` y `scripts/android.sh android/pruebas/correr.sh`. Las herramientas van en un contenedor.
