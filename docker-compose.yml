@@ -3,7 +3,7 @@
 # OGC_IMAGE permite fijar otra imagen (p. ej. `ogacount:dev`, construida en local desde una rama).
 #
 # Tres contenedores con la misma imagen. `ogacount` tiene los datos y no tiene salida: ni a internet, ni a la red de casa, ni a este equipo.
-# `puerta` es lo único que se ve desde fuera. Pasa peticiones y, si la aplicación se lo pide, lee un grupo de Tricount o a cuánto están las monedas: nada más sale a internet.
+# `puerta` es lo único que se ve desde fuera. Pasa peticiones y, si la aplicación se lo pide, lee un grupo de Tricount o a cuánto están las monedas, o avisa a los servidores de OGC_HOOKS_TO: nada más sale de ella.
 # `copias` guarda la base cada día donde `ogacount` no llega. Por qué: docs/seguridad.md. Necesita Docker 28 o posterior.
 x-comun: &comun
   image: ${OGC_IMAGE:-ghcr.io/davidverduin/ogacount:latest}
@@ -28,6 +28,8 @@ services:
       - TRUST_PROXY=uniquelocal
       # Los grupos de Tricount y el cambio de moneda los lee la puerta: desde aquí no se llega a internet.
       - TRICOUNT_URL=http://puerta:4501
+      # Servidores a los que se puede avisar cuando cambian gastos, separados por comas. Vacío, a ninguno.
+      - HOOKS_TO=${OGC_HOOKS_TO:-}
     volumes: ["data:/data"]
     mem_limit: 512m
     pids_limit: 100
@@ -38,7 +40,8 @@ services:
     command: ["node", "--disable-warning=ExperimentalWarning", "--permission", "--allow-fs-read=/app", "--disable-proto=delete", "--disallow-code-generation-from-strings", "src/door.ts"]
     networks: [dentro, fuera]
     ports: ["0.0.0.0:${OGC_PORT:-4500}:4500"] # solo IPv4: en IPv6 no hay router que lo tape
-    environment: ["DOOR_TO=ogacount:4500", "READER_PORT=4501"] # el 4501 no se publica: solo lo ve la aplicación
+    environment: ["DOOR_TO=ogacount:4500", "READER_PORT=4501", "HOOKS_TO=${OGC_HOOKS_TO:-}"] # el 4501 no se publica: solo lo ve la aplicación
+    extra_hosts: ["host.docker.internal:host-gateway"] # para avisar a otra aplicación de este equipo
     depends_on: [ogacount]
     mem_limit: 256m
     pids_limit: 100

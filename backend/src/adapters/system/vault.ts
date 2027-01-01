@@ -28,4 +28,5 @@ export const nodeVault: Vault = {
     const same = crypto.timingSafeEqual(await derive(password, salt ?? NOBODY.salt), key ?? NOBODY.key);
     return same && hash !== null;
   },
+  sign: (secret, text) => crypto.createHmac('sha256', secret).update(text).digest('hex'),
 };

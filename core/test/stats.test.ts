@@ -60,7 +60,7 @@ test('la categoría se guarda solo si se elige, sale en el historial, se deshace
 
 /** Ana y Luis, con cuenta, comparten dos grupos. En el segundo hay otro Luis que no es el mismo. */
 async function neighbours() {
-  let n = 0; const store = memoryStore(), vault: Vault = { int: (max) => (n = (n * 31 + 7) % 9973) % max, digest: (t) => `#${t}`, hash: async (p) => `h:${p}`, verify: async (p, h) => h === `h:${p}` };
+  let n = 0; const store = memoryStore(), vault: Vault = { int: (max) => (n = (n * 31 + 7) % 9973) % max, digest: (t) => `#${t}`, hash: async (p) => `h:${p}`, verify: async (p, h) => h === `h:${p}`, sign: (k, t) => `${k}|${t}` };
   const app = accessService({ store, clock: { now: () => 1e12 }, ids: { next: () => `id-${++n}` }, vault }), groups = groupService({ store, clock: { now: () => 1e12 }, calendar: { today: () => '2026-12-28' }, publisher: { changed: () => undefined } });
   await app.ensureAdmin('Admin', 'clave-admin'); await app.setRegistration(true); const as = (t: string | null) => app.viewer(t), reg = async (name: string) => (await app.register('x', null, { username: name, displayName: `Cuenta de ${name}`, password: 'clave-larga' })).token;
   const ana = await reg('ana'), luis = await reg('luis'), ids = ['grupo-de-prueba-0000001', 'grupo-de-prueba-0000002', 'grupo-de-prueba-0000003'] as const;

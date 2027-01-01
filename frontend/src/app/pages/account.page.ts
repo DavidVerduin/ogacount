@@ -17,6 +17,7 @@ import { Topbar } from '../ui/topbar';
     <form class="panel" (ngSubmit)="change()"><h2>Contraseña</h2><label class="field"><span>Contraseña actual</span><input name="c" type="password" [(ngModel)]="current" autocomplete="current-password" required></label>
       <label class="field"><span>Contraseña nueva (mínimo 10 caracteres)</span><input name="n" type="password" [(ngModel)]="next" autocomplete="new-password" required></label>@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <p class="small muted">Al cambiarla se cierran tus sesiones en otros dispositivos.</p><button class="btn">Cambiar contraseña</button></form>
+    <a class="btn" routerLink="/cuenta/aplicaciones"><ui-icon name="key"/>Otras aplicaciones</a>
     <button class="btn danger" type="button" (click)="queue.count() ? sure.open() : out()"><ui-icon name="out"/>Cerrar sesión</button></main>
     <ui-sheet #sure heading="Hay cambios sin enviar"><p>{{ queue.count() === 1 ? 'Un cambio solo está en este dispositivo y se perderá.' : queue.count() + ' cambios solo están en este dispositivo y se perderán.' }}</p><button class="btn primary" type="button" (click)="sure.close()">No cerrar la sesión</button><button class="btn danger" type="button" (click)="sure.close(); out()">Cerrarla y perderlos</button></ui-sheet>`,
 })

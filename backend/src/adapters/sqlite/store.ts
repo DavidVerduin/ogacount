@@ -1,4 +1,4 @@
-import type { Gate, Grant, Session, Store, Tx, User } from '../../../../core/application/ports.ts';
+import type { Gate, Grant, Key, Session, Store, Tx, User } from '../../../../core/application/ports.ts';
 import type { Db, Row } from './db.ts';
 
 const one = (r: Row | undefined) => (r ? JSON.parse(r['data']) : null);
@@ -6,6 +6,7 @@ const many = (l: Row[]) => l.map((r) => JSON.parse(r['data']));
 
 const user = (r: Row | undefined): User | null => (r ? { id: r['id'], username: r['username'], displayName: r['display_name'], passwordHash: r['password_hash'], role: r['role'], disabled: r['disabled'] === 1, createdAt: r['created_at'], prefs: JSON.parse(r['prefs']) } : null);
 const session = (r: Row | undefined): Session | null => (r ? { id: r['id'], digest: r['digest'], user: r['user_id'], expiresAt: r['expires_at'] } : null);
+const key = (r: Row): Key => ({ id: r['id'], digest: r['digest'], user: r['user_id'], name: r['name'], write: r['write'] === 1, createdAt: r['created_at'], usedAt: r['used_at'] });
 const grant = (r: Row): Grant => ({ subject: r['subject'], group: r['group_id'], member: r['member'], open: r['open'] === 1 });
 const gate = (r: Row | undefined): Gate | null => (r ? { group: r['group_id'], owner: r['owner'], password: r['password'], deletedAt: r['deleted_at'] } : null);
 
@@ -37,6 +38,16 @@ export function sqliteStore(db: Db): Store {
     purgeSessions: async (now) => {
       if (db.run('DELETE FROM sessions WHERE expires_at <= ?', now).changes) db.run("DELETE FROM grants WHERE subject LIKE 's:%' AND substr(subject, 3) NOT IN (SELECT id FROM sessions)");
     },
+    key: async (d) => db.all('SELECT * FROM keys WHERE digest = ?', d).map(key)[0] ?? null,
+    keysOf: async (u) => db.all('SELECT * FROM keys WHERE user_id = ? ORDER BY created_at, id', u).map(key),
+    saveKey: async (k) => void db.run('INSERT INTO keys VALUES (?,?,?,?,?,?,?) ON CONFLICT (digest) DO UPDATE SET name = excluded.name, used_at = excluded.used_at', k.digest, k.id, k.user, k.name, Number(k.write), k.createdAt, k.usedAt),
+    deleteKey: async (id) => void db.run('DELETE FROM keys WHERE id = ?', id),
+    hooks: async () => db.all('SELECT * FROM hooks ORDER BY created_at, id').map((r) => ({ id: r['id'], user: r['user_id'], name: r['name'], url: r['url'], secret: r['secret'], createdAt: r['created_at'], fails: r['fails'], nextAt: r['next_at'], sent: Object.fromEntries(db.all('SELECT * FROM hook_groups WHERE hook_id = ?', r['id']).map((g) => [g['group_id'], g['seq']])) })),
+    saveHook: async (h) => {
+      db.run('INSERT INTO hooks VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, fails = excluded.fails, next_at = excluded.next_at', h.id, h.user, h.name, h.url, h.secret, h.createdAt, h.fails, h.nextAt);
+      db.run('DELETE FROM hook_groups WHERE hook_id = ?', h.id); for (const [g, seq] of Object.entries(h.sent)) db.run('INSERT INTO hook_groups VALUES (?,?,?)', h.id, g, seq);
+    },
+    deleteHook: async (id) => void db.run('DELETE FROM hooks WHERE id = ?', id),
     grant: async (s, g) => db.all('SELECT * FROM grants WHERE subject = ? AND group_id = ?', s, g).map(grant)[0] ?? null,
     grantsOf: async (s) => db.all('SELECT * FROM grants WHERE subject = ?', s).map(grant),
     grantsIn: async (g) => db.all('SELECT * FROM grants WHERE group_id = ?', g).map(grant),

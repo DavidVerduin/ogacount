@@ -142,6 +142,9 @@ El grupo, añadir un gasto, el ticket, los saldos y los ajustes del grupo tienen
 
 Puedes decir «Ahora no» o «No ofrecer más tutoriales». Para verlos otra vez: *Ajustes del grupo → Tutoriales*. Con cuenta no se repiten en tus otros dispositivos.
 
+## Otras aplicaciones
+En *Mi cuenta → Otras aplicaciones* puedes crear una llave para que otro programa entre en tus grupos sin saber tu contraseña: de solo lectura o también para apuntar. Se enseña una vez y se anula cuando quieras. Ahí se ve también a qué aplicaciones se avisa cuando cambia un gasto.
+
 ## Colores
 En «Ajustes»: seis temas, o automático según el modo claro u oscuro del sistema. Con cuenta, el tema te sigue a todos tus dispositivos.
 

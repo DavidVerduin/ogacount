@@ -6,9 +6,11 @@ import type { TestContext } from 'node:test';
 import { accessService } from '../../core/application/access.ts';
 import { foreignService } from '../../core/application/foreign.ts';
 import { groupService } from '../../core/application/groups.ts';
+import { hookService } from '../../core/application/hooks.ts';
 import { liveService, type LiveEvent } from '../../core/application/live.ts';
 import { rateService } from '../../core/application/rates.ts';
 import { usageService } from '../../core/application/usage.ts';
+import { doorCourier } from '../src/adapters/hooks/courier.ts';
 import { createApp } from '../src/adapters/http/app.ts';
 import { listener } from '../src/adapters/http/listener.ts';
 import { rateSource } from '../src/adapters/rates/source.ts';
@@ -28,7 +30,8 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
   const store = sqliteStore(db), clock = systemClock, access = accessService({ store, clock, ids: randomIds, vault: nodeVault });
   const live = liveService(), groups = groupService({ store, clock, calendar: systemCalendar, publisher: live }), log = sqliteUsage(db), usage = usageService({ log, clock, perHour: config.usagePerHour });
   const foreign = foreignService({ store, clock, publisher: live, source: tricountSource(config.tricountUrl), access });
-  const rates = rateService({ source: rateSource(config.ratesUrl), clock, calendar: systemCalendar }), app = createApp({ config, groups, foreign, rates, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), remote, log: { error: (...a: unknown[]) => void errors.push(a), warn: (...a: unknown[]) => void warnings.push(a.join(' ')) } }), server = listener(app);
+  const hooks = hookService({ store, clock, ids: randomIds, vault: nodeVault, courier: doorCourier(config.hooksUrl, config.hooksTo) });
+  const rates = rateService({ source: rateSource(config.ratesUrl), clock, calendar: systemCalendar }), app = createApp({ config, groups, foreign, hooks, rates, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), remote, log: { error: (...a: unknown[]) => void errors.push(a), warn: (...a: unknown[]) => void warnings.push(a.join(' ')) } }), server = listener(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   t.after(() => { server.closeAllConnections(); server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -53,5 +56,5 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
     };
     return { jar, req, listen, get: (u: string, h?: Record<string, string>) => req('GET', u, undefined, h), post: (u: string, b: unknown = {}, h?: Record<string, string>) => req('POST', u, b, h), patch: (u: string, b: unknown, h?: Record<string, string>) => req('PATCH', u, b, h), del: (u: string) => req('DELETE', u) };
   };
-  return { app, log, access, groups, live, base, db, dir, config, client, errors, warnings };
+  return { app, log, access, groups, hooks, live, base, db, dir, config, client, errors, warnings };
 }
