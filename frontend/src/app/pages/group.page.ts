@@ -61,7 +61,7 @@ export class GroupPage {
       if (this.trip === IDLE && !other && !this.me()) this.trip = this.usage.start('enter', () => 'abandoned');
       if (!this.here.lobby()) return this.step.set('puerta');
       if (!this.me() || other) return this.step.set('quien');
-      await this.data.open(this.group()); this.trip.end('entered');
+      await this.data.enter(this.group()); this.trip.end('entered');
       const to = this.volver(); if (to?.startsWith(`/g/${this.group()}/`)) { await this.router.navigateByUrl(to, { replaceUrl: true }); return; }
       if (this.cambiar()) { await this.router.navigate(['/g', this.group()], { replaceUrl: true }); return; }
       this.step.set('dentro');

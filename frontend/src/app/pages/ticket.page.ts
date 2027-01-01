@@ -83,7 +83,7 @@ export class TicketPage implements OnInit {
   open(i: Item) { this.trip.tap('options'); this.line.set(i); this.sheet()!.open(); }
   openExtra(x: Extra | null) { this.trip.tap('extra'); this.extra.set(x); this.extraOpen.set(true); this.more()!.open(); }
   paste(text: string) { this.trip.tap('paste'); this.clip.set(text); this.bulk()!.open(); }
-  async send(l: LiveOrder[]) { await this.toast.try(() => Promise.all(l.map((o) => this.data.now(o)))); }
+  async send(l: LiveOrder[]) { await this.toast.try(() => Promise.all(l.map((o) => this.data.order(o)))); }
   everyone(n: number) { this.trip.tap('everyone'); return this.data.say({ type: 'expense.everyone', expense: this.expense() }, n === 1 ? 'Línea repartida entre todos' : `${n} líneas repartidas entre todos`); }
   /** Intro en el nombre: si ya lleva el importe se añade; si no, pasa al importe. */
   next(e: Event) { if (!this.amount().trim() && parseLine(this.name())) return; e.preventDefault(); if (this.amount().trim()) this.add(); else this.price()!.nativeElement.focus(); }

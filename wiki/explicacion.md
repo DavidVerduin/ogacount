@@ -49,6 +49,14 @@ En «Añadir gasto», pon el importe y el nombre y pulsa «Repartir por líneas�
 
 «Dejarlo en un solo importe» lo convierte en un gasto normal sin cambiar lo que le toca a nadie.
 
+## Sin conexión
+Con la aplicación abierta puedes seguir apuntando gastos, tocando líneas y mirando los saldos de los grupos que ya habías abierto. Lo que apuntes se guarda en el dispositivo y se envía solo al volver la conexión, aunque entre medias la cierres.
+
+- **Arriba, junto al nombre,** una nube dice que no hay conexión y cuántos cambios faltan por enviar. Tócala para verlos o descartar alguno.
+- **Si dos personas apuntan a la vez,** se queda lo de las dos. Si cambian el mismo dato, queda lo último que llega; lo anterior está en el historial.
+- **Si algo ya no se puede guardar,** por ejemplo porque alguien ha borrado esa línea, la nube se pone roja y te dice por qué. Puedes corregirlo, volver a enviarlo o descartarlo.
+- **Necesitan conexión:** entrar en un grupo por primera vez, crearlo, cambiar sus ajustes y ver el historial.
+
 ## Saldos y pagos
 Arriba, en el grupo, está lo que debes o te deben. Al tocarlo se abre «Saldos».
 

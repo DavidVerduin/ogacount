@@ -7,6 +7,8 @@ import type { Member } from '@core/domain/group';
 import { del, get, newId, post } from '../core/api';
 import { Data } from '../core/data';
 import { dropDrafts } from '../core/draft';
+import { Queue } from '../core/queue';
+import { forgetGroup } from '../core/seen';
 import { Visits } from '../core/visits';
 import { Here } from '../core/here';
 import { Session } from '../core/session';
@@ -41,7 +43,7 @@ import { WeightsEditor } from '../ui/weights-editor';
   styles: `.due{color:var(--warn);font-weight:600} ul{list-style:none;padding:0;display:grid} li{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.5rem 0;border-top:1px solid var(--line)} li:first-child{border:0} li .grow{flex:1 1 8rem;overflow-wrap:anywhere} li form{flex:1 1 100%;display:grid;gap:.7rem;padding-bottom:.4rem} .acts,.add{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end} .add .field{flex:1 1 11rem}`,
 })
 export class GroupSettingsPage {
-  readonly data = inject(Data); readonly here = inject(Here); readonly user = inject(Session).user; private readonly visits = inject(Visits); private readonly toast = inject(Toast); private readonly router = inject(Router);
+  readonly data = inject(Data); readonly here = inject(Here); readonly user = inject(Session).user; private readonly visits = inject(Visits); private readonly queue = inject(Queue); private readonly toast = inject(Toast); private readonly router = inject(Router);
   readonly group = input.required<string>(); readonly editing = signal(''); readonly lock = signal(0); readonly busy = signal(false);
   readonly active = computed(() => this.data.group()?.members.filter((m) => m.active) ?? []); readonly gone = computed(() => this.data.group()?.members.filter((m) => !m.active) ?? []);
   readonly owing = computed(() => settle(balances(this.data.expenses(), [])).length > 0);
@@ -62,7 +64,9 @@ export class GroupSettingsPage {
   copyOf() { return this.toast.try(async () => saveFile(this.file('copia ', 'json'), JSON.stringify(await get(`/groups/${this.group()}/export`)), 'application/json')); }
   async remove() {
     const id = this.group(); this.busy.set(true); const ok = await this.toast.try(() => del(`/groups/${id}`)); this.busy.set(false); if (!ok) return;
-    dropDrafts(id); await this.router.navigateByUrl('/'); this.toast.show('Grupo borrado', false, { name: 'Deshacer', run: () => void this.toast.try(async () => { await post(`/groups/${id}/recover`); await this.router.navigate(['/g', id]); }, 'Grupo recuperado') });
+    this.erase(id); await this.router.navigateByUrl('/'); this.toast.show('Grupo borrado', false, { name: 'Deshacer', run: () => void this.toast.try(async () => { await post(`/groups/${id}/recover`); await this.router.navigate(['/g', id]); }, 'Grupo recuperado') });
   }
-  async forget() { if (await this.toast.try(() => del(`/groups/${this.group()}/me`), 'Quitado de tu lista')) { dropDrafts(this.group()); this.visits.forget(this.group()); await this.router.navigateByUrl('/'); } }
+  /** Lo que queda de él en el dispositivo. */
+  private erase(id: string) { dropDrafts(id); this.queue.clear(id); void forgetGroup(id); }
+  async forget() { if (await this.toast.try(() => del(`/groups/${this.group()}/me`), 'Quitado de tu lista')) { this.erase(this.group()); this.visits.forget(this.group()); await this.router.navigateByUrl('/'); } }
 }

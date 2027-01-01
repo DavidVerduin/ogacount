@@ -20,10 +20,11 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T25 | Proteger cómo se construye y se actualiza | Fusionada |
 | T26 | Copias automáticas | Fusionada |
 | T12 | Importar de Tricount | Fusionada |
+| T16 | Uso sin conexión | En PR |
 | T11 | Publicar en internet e instalar | Aparcada por el propietario: de momento, Tailscale normal |
 | T13 | Foto del ticket | Espera al propietario |
 
-Después van, en este orden: la aplicación de Android con uso sin conexión (T16), el tutorial, el retoque visual como en Ogaspendio, T17, T18, T19, T20 y T15. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
+Después van, en este orden: la aplicación de Android (T28), el tutorial (T29), el retoque visual como en Ogaspendio (T30), T17, T18, T19, T20 y T15. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
 
 ## Pendiente del propietario
 - Importar su grupo de Tricount desde «Grupo nuevo» (T12).
@@ -37,4 +38,6 @@ Después van, en este orden: la aplicación de Android con uso sin conexión (T1
 - La aplicación no puede salir a internet (T24). La T12 lo hace por la puerta, que solo sabe leer un grupo de Tricount por su código. La T13 tendrá que hacer lo mismo con la suya.
 - Lo que se importa de Tricount no se corrige después aunque allí cambie: solo entran gastos nuevos. Lo que se borra aquí no vuelve.
 - Las categorías y las otras monedas de Tricount quedan en la nota hasta T18 y T19.
+- Sin conexión, si dos personas cambian el mismo dato (el precio de una línea, por ejemplo), queda lo último que llega al servidor. Lo otro sigue en el historial y se puede recuperar.
+- En el navegador, sin conexión se sigue con la aplicación ya abierta. Abrirla desde cero sin conexión solo funcionará con la aplicación de Android: un navegador solo lo permite con HTTPS.
 - Crear un grupo exige cuenta; participar, no. Se puede cambiar.

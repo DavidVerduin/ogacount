@@ -6,7 +6,7 @@ import type { StoredTrip } from '../application/ports.ts';
 import { ShapeError } from '../application/shape.ts';
 import { usageQueue, type Shelf } from '../application/usage-queue.ts';
 import { JOURNEYS, MAX_MS, MAX_STEPS, recorder, tapsOf, trip, usageReport, usageService, type Head, type Trip, type UsageReport } from '../application/usage.ts';
-import { memoryUsage } from './memory.ts';
+import { memoryUsage, shelf } from './memory.ts';
 import { TRIP, usageSuite } from './suite.ts';
 
 usageSuite('memoria', memoryUsage);
@@ -36,7 +36,6 @@ test('quién puede enviar, y con qué límites', async () => {
   for (let i = 0; i < 7; i++) await s.record('otra', ANA, { trips: [], sequels: [] }); await assert.rejects(s.record('otra', ANA, { trips: [], sequels: [] }), TooManyError); await s.record('tercera', ANA, { trips: [], sequels: [] });
 });
 
-const shelf = (m = new Map<string, string>()): Shelf & { m: Map<string, string> } => ({ m, get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) });
 test('la cola envía por tandas y en orden, y lo que no llega se repite', async () => {
   let now = NOW, up = false; const sent: UsageReport[] = [], box = shelf(new Map([['otra.cosa', 'x']])), q = usageQueue({ shelf: box, prefix: 'p', now: () => now, send: async (r) => { if (up) sent.push(r); return up; } }), at = (n: number) => ({ ...TRIP, id: id(n) }) as Trip;
   for (let i = 1; i <= 25; i++) q.push(at(i)); q.follow({ id: id(25), after: 'undone' }); await q.flush(); assert.equal(q.size, 26); up = true; await Promise.all([q.flush(), q.flush()]); assert.deepEqual(sent.map((r) => [r.trips.length, r.sequels.length]), [[20, 0], [5, 1]]); assert.equal(sent[0]!.trips[0]!.id, id(1)); assert.deepEqual([...box.m.keys()], ['otra.cosa']);

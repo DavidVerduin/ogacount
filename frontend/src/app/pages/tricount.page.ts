@@ -9,14 +9,13 @@ import { Data } from '../core/data';
 import { Session } from '../core/session';
 import { Toast } from '../core/toast';
 import { shortDay } from '../core/when';
-import { Icon } from '../ui/icon';
 import { Standing } from '../ui/standing';
 import { Topbar } from '../ui/topbar';
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? one : many}`;
 /** Traer un grupo de Tricount, o lo que haya de nuevo en uno que ya se trajo. Primero se ve cómo quedaría; hasta que no se acepta no se guarda nada. */
 @Component({
-  selector: 'page-tricount', imports: [FormsModule, RouterLink, Icon, Standing, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'page-tricount', imports: [FormsModule, RouterLink, Standing, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<ui-topbar [back]="group() ? '/g/' + group() + '/ajustes' : '/nuevo'" heading="Traer de Tricount"/><main class="page">
     @if (!group()) { <form class="panel" (ngSubmit)="look()"><h2>El enlace del grupo</h2><p class="muted">En Tricount, abre el grupo, pulsa «Compartir» y copia el enlace.</p>
       <label class="field"><span>Enlace</span><input name="l" [(ngModel)]="link" (ngModelChange)="change()" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="https://tricount.com/t…" required></label>

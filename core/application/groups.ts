@@ -4,7 +4,7 @@ import { checkExpense } from '../domain/expense.ts';
 import { checkGroup, checkOpen, type Group } from '../domain/group.ts';
 import { diff, revert, type Edit } from '../domain/patch.ts';
 import { rule } from '../domain/rule.ts';
-import { applyToExpense, applyToGroup, createExpense } from './apply.ts';
+import { applyToGroup, decideExpense, expenseContent } from './apply.ts';
 import { pack, type Backup } from './backup.ts';
 import * as shape from './contract.ts';
 import type { Command, CommandOf, NewGroup, Result } from './contract.ts';
@@ -12,11 +12,8 @@ import { ConflictError, found } from './errors.ts';
 import type { Actor, Change, Clock, ExpenseRecord, Publisher, Store, Tx } from './ports.ts';
 
 const NO_GROUP = 'Ese grupo no existe', NO_EXPENSE = 'Ese gasto no existe';
-/** Lo que el historial compara. Lo demás (número de cambio, fecha de alta…) no lo decide nadie. */
+/** Lo que el historial compara. */
 export const groupContent = ({ name, archived, members }: Group) => ({ name, archived, members });
-export const expenseContent = ({ kind, title, date, note, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, payers, items, extras, deleted });
-/** Un gasto antes de existir. */
-export const BLANK = { kind: 'expense', title: '', date: '', note: '', payers: [], items: [], extras: [], deleted: true };
 
 /** El único dato que cambia en todos los gastos de un `batch`. */
 export const flip = (deleted: boolean): Edit => ({ path: ['deleted'], before: !deleted, after: deleted });
@@ -49,16 +46,8 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
   async function decide(tx: Tx, group: Group, c: Command): Promise<Outcome> {
     switch (c.type) {
       case 'group.edit': case 'member.add': { const next = applyToGroup(group, c); checkGroup(next); return { group: next, expense: null, edits: diff(groupContent(group), groupContent(next)) }; }
-      case 'expense.create': {
-        if (await tx.expense(group.id, c.expense.id)) throw new ConflictError('Ese gasto ya existe');
-        const expense = checked(createExpense(c, group, clock.now()), group);
-        return { group, expense, edits: diff(BLANK, expenseContent(expense)) };
-      }
       case 'change.undo': return undo(tx, group, c);
-      default: {
-        const before = found(await tx.expense(group.id, c.expense), NO_EXPENSE), expense = checked(applyToExpense(before, c, group), group);
-        return { group, expense, edits: diff(expenseContent(before), expenseContent(expense)) };
-      }
+      default: return { group, ...decideExpense(group, await tx.expense(group.id, c.type === 'expense.create' ? c.expense.id : c.expense), c, clock.now()) };
     }
   }
   async function undo(tx: Tx, group: Group, c: CommandOf<'change.undo'>): Promise<Outcome> {
