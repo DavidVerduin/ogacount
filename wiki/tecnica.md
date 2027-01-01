@@ -25,6 +25,26 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Historial campo a campo:** quién, cuándo, antes y después. Se puede deshacer un cambio sin perder lo que otros hicieron más tarde; si tocaron lo mismo, la aplicación enseña los dos valores.
 - **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.
 
+### Con una llave
+Se crea en «Mi cuenta → Otras aplicaciones» y va en la cabecera `Authorization: Bearer ogc_…`. La descripción de la API marca con `security` lo que admite llave; lo demás (la cuenta, las contraseñas, otras llaves, la administración, crear o borrar grupos) contesta 403.
+
+Apuntar un gasto con `curl`:
+
+```sh
+curl -H "Authorization: Bearer $LLAVE" http://SERVIDOR:4500/api/v1/groups          # el id de cada grupo y quién eres en él (`me`)
+curl -H "Authorization: Bearer $LLAVE" -H 'Content-Type: application/json' http://SERVIDOR:4500/api/v1/groups/GRUPO/commands -d '{"id":"orden-unica-1","type":"expense.create","expense":{"id":"gasto-unico-1","title":"Luz","date":"2027-01-01","payers":[{"member":"ME","amount":null}],"items":[{"id":"linea-1","name":"","amount":4200}]}}'
+```
+
+Los identificadores los inventa quien llama: repetir la misma orden no apunta dos veces.
+
+### Avisos
+Con una llave de escritura, `PUT /hooks` con `{"name":"Mi programa","url":"http://…","groups":["…"]}` devuelve un `secret`. Desde entonces, cada vez que cambian gastos de esos grupos llega un `POST` con cómo está ahora cada uno (`deleted` si se ha borrado) y la parte de esa persona. Es el objeto `expenses` de `webhooks` en la descripción.
+
+- **Firma:** `X-Ogacount-Signature: t=<segundos>,v1=<HMAC-SHA256 en hexadecimal de «t.cuerpo» con el secreto>`.
+- **No se pierde nada:** solo se da por contado con una respuesta 2xx. Si no, se reintenta a los 1, 2, 4… minutos, hasta una vez por hora.
+- **Puede llegar repetido:** como cada aviso lleva el estado actual, basta con guardar por el `id` del gasto.
+- **Adónde:** solo a los servidores que quien administra ponga en `OGC_HOOKS_TO` (en `.env`, separados por comas; una aplicación de la misma máquina: `http://host.docker.internal:PUERTO`). Los lleva el contenedor de la puerta; el que tiene los datos sigue sin salida.
+
 ## Importar de Tricount
 - **Quién sale a internet:** solo la puerta, para leer un grupo por su código y para preguntar el cambio de un día. La aplicación se lo pide y sigue sin salida. El código no se guarda en los registros ni se enseña: con él se abre el grupo original.
 - **Cómo se traduce:** un adaptador convierte lo de Tricount en gastos normales, que pasan por las mismas reglas que lo apuntado a mano. Si algo no tiene la forma esperada, no adivina: lo dice y no guarda nada.
