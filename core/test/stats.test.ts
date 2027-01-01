@@ -19,7 +19,7 @@ const RUNS = Number(process.env['FC_RUNS'] ?? 2000), sum = (l: Iterable<number>)
 const spend = (id: string, title: string, amount: number, x: Partial<Expense> = {}): Expense => ({ id, kind: 'expense', title, date: '2026-12-10', note: '', payers: [{ member: 'ana', amount: null }], items: [{ id: `${id}-l`, name: '', amount, shares: ['ana', 'luis'].map((member) => ({ member, mode: 'weight', value: 1 })) }], extras: [], ...x });
 
 test('el nombre sugiere la categoría: manda la primera palabra que se reconoce, con o sin tildes y mayúsculas', () => {
-  for (const [title, want] of [['Cena', 'eat'], ['CAÑAS', 'eat'], ['Cafés y churros', 'eat'], ['Mercadona', 'market'], ['La compra', 'market'], ['Pan', 'market'], ['Pantalla', null], ['Luz de diciembre', 'home'], ['Taxi al hotel', 'transport'], ['Hotel + taxi', 'travel'], ['Casa rural', 'travel'], ['Nochevieja', null], ['Entradas del museo', 'fun'], ['Regalo de Marta', 'shopping'], ['Farmacia', 'health'], ['Xyz', null], ['', null], ['🍷', null], ['constructor', null]] as const) assert.equal(suggest(title), want, title);
+  for (const [title, want] of [['Cena', 'eat'], ['CAÑAS', 'eat'], ['Cafés y churros', 'eat'], ['Hamburguesas', 'eat'], ['Mercadona', 'market'], ['La compra', 'market'], ['Pan', 'market'], ['Pantalla', null], ['Luz de diciembre', 'home'], ['Taxi al hotel', 'transport'], ['Hotel + taxi', 'travel'], ['Casa rural', 'travel'], ['Nochevieja', null], ['Entradas del museo', 'fun'], ['Regalo de Marta', 'shopping'], ['Farmacia', 'health'], ['Xyz', null], ['', null], ['🍷', null], ['constructor', null]] as const) assert.equal(suggest(title), want, title);
 });
 test('lo que se elige a mano manda, y se aprende para los que se llaman igual', () => {
   const all = [{ title: 'Cena', category: 'fun' as Category, seq: 2 }, { title: 'cena ', seq: 9 }, { title: 'CENA', category: 'travel' as Category, seq: 5 }, { title: 'Cosas', category: null, seq: 7 }], of = categorizer(all);
@@ -31,6 +31,10 @@ test('totales por categoría, por mes y por persona; los pagos no cuentan y lo q
   assert.deepEqual(s.people.map((p) => [p.member, p.paid]), [['ana', 3500], ['luis', 2000]]); assert.equal(sum(s.people.map((p) => p.share)), s.total); assert.equal(s.unassigned, 0);
   const nov = stats(all, { month: '2026-11' }); assert.equal(nov.total, 2999); assert.deepEqual(nov.categories.map((c) => [c.key, c.amount]), [['market', 2000], ['eat', 999]]); assert.deepEqual(nov.months, s.months, 'los meses se siguen viendo todos'); assert.deepEqual(nov.people.map((p) => [p.member, p.paid]), [['luis', 2000], ['ana', 999]]);
   const luis = stats(all, { member: 'luis' }); assert.equal(luis.total, s.people.find((p) => p.member === 'luis')!.share); assert.deepEqual(luis.people, s.people); assert.deepEqual(stats(all, { member: 'zoe' }).categories, []); assert.deepEqual(stats([], {}), { total: 0, unassigned: 0, months: [], categories: [], people: [] });
+});
+test('las categorías, de mayor a menor y con empate siempre igual; los meses, del último al primero', () => {
+  const on = (id: string, title: string, amount: number, month: string) => spend(id, title, amount, { date: `${month}-10` }), all = [on('a', 'Taxi', 100, '2026-11'), on('b', 'Farmacia', 300, '2027-01'), on('c', 'Cena', 200, '2025-12'), on('d', 'Ropa', 300, '2026-12'), on('e', 'Cine', 300, '2026-02')];
+  for (const l of [all, [...all].reverse(), [all[2]!, all[4]!, all[0]!, all[3]!, all[1]!]]) { const s = stats(l); assert.deepEqual(s.categories.map((c) => c.key), ['fun', 'health', 'shopping', 'eat', 'transport']); assert.deepEqual(s.months.map((m) => m.key), ['2027-01', '2026-12', '2026-11', '2026-02', '2025-12']); }
 });
 test('lo que no es de nadie se dice aparte, y un gasto en otra moneda cuenta por lo que fue en la del grupo', () => {
   const s = stats([spend('a', 'Cena', 1000, { items: [{ id: 'x', name: 'Vino', amount: 1000, shares: [] }] }), spend('b', 'Ramen', 17_211, { exchange: { currency: 'JPY', from: 17_211, to: 10_000 } })]);
