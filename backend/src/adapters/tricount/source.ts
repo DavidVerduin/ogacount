@@ -2,7 +2,7 @@
 import { OutsideError } from '../../../../core/application/errors.ts';
 import type { Foreign, ForeignEntry, ForeignSource } from '../../../../core/application/ports.ts';
 import { isDate } from '../../../../core/domain/dates.ts';
-import { isAmount, type Cents } from '../../../../core/domain/money.ts';
+import { CURRENCIES, decimalsOf, isAmount, type Cents } from '../../../../core/domain/money.ts';
 import { MAX_WEIGHT } from '../../../../core/domain/split.ts';
 
 type Raw = Record<string, any>;
@@ -14,9 +14,15 @@ const need = <T>(v: T | null | undefined | false, what: string): T => { if (v ==
 const inner = (v: unknown, what: string): Raw => need(typeof v === 'object' && v !== null && (Object.values(v)[0] as Raw | undefined), what);
 const text = (v: unknown, what: string): string => need(typeof v === 'string' && { v }, what).v;
 /** «-25.5» son −2550 céntimos. Sin pasar por decimales, que no son exactos. */
-export function cents(v: unknown): Cents {
-  const [, sign, units, rest = ''] = need(/^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v)), 'un importe'), c = Number(units) * 100 + Number(rest.slice(0, 2).padEnd(2, '0'));
-  need(isAmount(c) && /^0*$/.test(rest.slice(2)), 'un importe'); return sign && c ? -c : c;
+export function cents(v: unknown, decimals = 2): Cents {
+  const [, sign, units, rest = ''] = need(/^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v)), 'un importe'), c = Number(units) * 10 ** decimals + Number(rest.slice(0, decimals).padEnd(decimals, '0'));
+  need(isAmount(c) && /^0*$/.test(rest.slice(decimals)), 'un importe'); return sign && c ? -c : c;
+}
+
+/** Lo que se pagó en otra moneda. Si no se entiende no pasa nada: queda escrito en la nota. */
+function original(total: Raw, parts: Raw[]): ForeignEntry['local'] {
+  const currency = CURRENCIES.find((c) => c === total['currency']); if (!currency) return undefined;
+  try { const read = (v: unknown) => Math.abs(cents(v, decimalsOf(currency))), amount = read(total['value']); return amount ? { currency, amount, shares: parts.map((p) => read(p['amount_local']?.value)) } : undefined; } catch { return undefined; }
 }
 
 export function parse(answer: unknown): Foreign | null {
@@ -30,8 +36,8 @@ export function parse(answer: unknown): Foreign | null {
     // Allí los gastos van en negativo. Uno en positivo es dinero que entra, y al revés.
     let sign = kind === 'expense' ? -1 : 1; if (sign * value < 0) { need(kind !== 'transfer', 'un pago'); kind = kind === 'expense' ? 'income' : 'expense'; sign = -sign; }
     const shares = need(Array.isArray(e['allocations']) && (e['allocations'] as Raw[]), 'un reparto').map((a) => ({ member: member(a['membership']), amount: sign * cents(a['amount']?.value) + 0, ratio: a['type'] === 'RATIO' ? Number(a['share_ratio']) : null }));
-    const whole = shares.every((s) => s.ratio === null || (Number.isSafeInteger(s.ratio) && s.ratio >= 0 && s.ratio <= MAX_WEIGHT)), category = e['category_custom'] || CATEGORIES[e['category']], local = e['amount_local'], other = local?.currency && local.currency !== e['amount']?.currency ? `${String(local.value).replace('-', '').replace('.', ',')} ${local.currency}` : '';
-    const base = { title: text(e['description'] ?? '', 'un nombre'), remarks: [...(category ? [`Categoría: ${category}`] : []), ...(other ? [`Importe original: ${other}`] : [])], date, at: Date.parse(`${String(e['created']).slice(0, 19).replace(' ', 'T')}Z`) || Date.parse(date), payer: member(e['membership_owned']) };
+    const whole = shares.every((s) => s.ratio === null || (Number.isSafeInteger(s.ratio) && s.ratio >= 0 && s.ratio <= MAX_WEIGHT)), category = e['category_custom'] || CATEGORIES[e['category']], local = e['amount_local'], foreign = !!local?.currency && local.currency !== e['amount']?.currency, paid = foreign && kind !== 'transfer' ? original(local, e['allocations'] as Raw[]) : undefined, other = foreign && !paid ? `${String(local.value).replace('-', '').replace('.', ',')} ${local.currency}` : '';
+    const base = { title: text(e['description'] ?? '', 'un nombre'), remarks: [...(category ? [`Categoría: ${category}`] : []), ...(other ? [`Importe original: ${other}`] : [])], date, at: Date.parse(`${String(e['created']).slice(0, 19).replace(' ', 'T')}Z`) || Date.parse(date), payer: member(e['membership_owned']), local: paid };
     if (kind !== 'transfer') return [{ ...base, id, kind, amount: sign * value + 0, shares: shares.map((s) => ({ member: s.member, amount: s.amount, weight: whole ? s.ratio : null })) }];
     // Un pago va de una persona a otra: si allí hay varias que cobran, son varios.
     return shares.filter((s) => s.amount && s.member !== base.payer).map((s, i) => ({ ...base, id: i ? `${id}-${i}` : id, kind, amount: s.amount, shares: [{ member: s.member, amount: s.amount, weight: 1 }] }));

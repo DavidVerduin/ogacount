@@ -24,12 +24,15 @@ export const sierra = () => [
 ];
 const later = () => spend('Leña', 'marta', '-18.00', [['ana', '-6.00', 1], ['luis', '-6.00', 1], ['marta', '-6.00', 1]], { uuid: '20000000-0000-4000-8000-000000000001', date: '2026-12-24 00:00:00.000000' });
 
+/** A cuánto están las monedas, con la forma de Frankfurter. */
+export const CAMBIO = Object.entries({ JPY: 172.11, USD: 1.0585, GBP: 0.833, MAD: 10.5 }).map(([quote, rate]) => ({ date: '2026-12-27', base: 'EUR', quote, rate }));
+
 /** Hace de puerta para las pruebas del navegador: cada código es un caso. Con `tCrece…`, la segunda vez que se mira hay un gasto más. */
 if (import.meta.main) {
   const asked = new Map<string, number>(), house = sierra();
   http.createServer((req, res) => {
     const code = (req.url ?? '').split('/').at(-1)!, times = (asked.get(code) ?? 0) + 1; asked.set(code, times);
     const say = (status: number, body: unknown) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-    if (code.startsWith('tRoto')) say(502, {}); else if (code.startsWith('tNada')) say(200, { Response: [] }); else say(200, registry(code.startsWith('tCrece') && times > 1 ? [...house, later()] : house));
+    if (req.url!.startsWith('/cambio/')) say(200, CAMBIO); else if (code.startsWith('tRoto')) say(502, {}); else if (code.startsWith('tNada')) say(200, { Response: [] }); else say(200, registry(code.startsWith('tCrece') && times > 1 ? [...house, later()] : house));
   }).listen(Number(process.env['PORT'] ?? 4711));
 }

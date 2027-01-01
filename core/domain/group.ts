@@ -1,5 +1,6 @@
 /** El grupo, sus participantes y el coeficiente habitual de cada uno. */
 import { MAX_NAME } from './expense.ts';
+import { CURRENCIES } from './money.ts';
 import { checkRepeat, MAX_REPEATS, type Repeat } from './repeat.ts';
 import { rule } from './rule.ts';
 import { MAX_WEIGHT } from './split.ts';
@@ -11,8 +12,6 @@ export interface Group { id: string; name: string; currency: string; createdAt: 
 export interface Weight { member: string; weight: number; }
 
 export const MAX_MEMBERS = 50, MAX_MEMBER_NAME = 40;
-/** Todas con dos decimales: los importes se guardan en céntimos. */
-export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'MXN', 'ARS', 'COP', 'PEN', 'BRL', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'RON', 'MAD', 'TRY', 'CAD', 'AUD', 'THB'] as const;
 
 /** «Álex» y «alex» son la misma persona para quien lee la lista. */
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();

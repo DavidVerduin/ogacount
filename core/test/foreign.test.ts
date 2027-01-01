@@ -41,6 +41,13 @@ test('con cualquier reparto, nadie cambia ni un céntimo', () => {
   }), { numRuns: 500 });
 });
 
+test('lo que se pagó en otra moneda la conserva, con los importes que tenía cada uno allí', async () => {
+  const shares = (...l: [string, number, number | null][]) => l.map(([member, amount, weight]) => ({ member, amount, weight })), local = (amount: number, ...parts: number[]) => ({ currency: 'JPY', amount, shares: parts });
+  const t = await scene(piso([entry('ramen', { amount: 2905, shares: shares(['ana', 1452, 1], ['luis', 1453, 1]), local: local(5000, 2500, 2500) }), entry('tren', { amount: 1162, shares: shares(['ana', 581, null], ['luis', 581, null]), local: local(2000, 1000, 1000) }), entry('raro', { amount: 100, remarks: ['Hola'], shares: shares(['ana', 90, null], ['luis', 10, null]), local: local(200, 20, 180) }), entry('paga', { kind: 'transfer', payer: 'luis', amount: 300, shares: shares(['ana', 300, 1]) })]));
+  await t.create(); const all = Object.fromEntries((await t.app.read(G)).expenses.map((e) => [e.id, e])); assert.deepEqual(await t.balance(), { ana: 1453 + 581 + 10 - 300, luis: -1453 - 581 - 10 + 300 });
+  assert.deepEqual([all['ramen']!.exchange, all['ramen']!.items[0]!.amount, all['ramen']!.items[0]!.shares.map((s) => s.mode), all['ramen']!.note], [{ currency: 'JPY', from: 5000, to: 2905 }, 5000, ['weight', 'weight'], '']); assert.deepEqual(all['tren']!.items[0]!.shares.map((s) => s.value), [1000, 1000]);
+  assert.deepEqual([all['raro']!.exchange, all['raro']!.items[0]!.amount, all['raro']!.note.replace(/\s/g, ' ')], [undefined, 100, 'Hola Importe original: 200 JPY'], 'si no daría lo mismo, se queda como estaba y el original va en la nota'); assert.equal(all['paga']!.exchange, undefined);
+});
 test('primero se enseña y no se guarda nada; al aceptar entra todo en un solo cambio', async () => {
   const t = await scene(), p = await t.foreign.preview(t.v, LINK);
   assert.deepEqual({ ...p, latest: p.latest.map((e) => e.id) }, { title: 'Piso', currency: 'EUR', group: null, members: [{ id: 'ana', name: 'Ana', balance: -301, fresh: true }, { id: 'luis', name: 'Luis', balance: 301, fresh: true }], expenses: 2, transfers: 1, spent: 2002, from: '2026-12-20', to: '2026-12-22', latest: ['agua', 'luz', 'paga'] }); assert.deepEqual((await t.access.myGroups(t.v)).groups, []);

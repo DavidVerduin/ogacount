@@ -5,6 +5,7 @@ import { ForbiddenError, TooManyError } from '../../../../core/application/error
 import * as c from '../../../../core/application/contract.ts';
 import type { ForeignGroups } from '../../../../core/application/foreign.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
+import type { Rates } from '../../../../core/application/rates.ts';
 import type { Live } from '../../../../core/application/live.ts';
 import type { Actor } from '../../../../core/application/ports.ts';
 import { digits, integer, object, oneOf, optional, text, type Shape } from '../../../../core/application/shape.ts';
@@ -36,10 +37,10 @@ export interface Route {
   local?: boolean;
   run(x: Input): unknown;
 }
-export interface RouteDeps { groups: Groups; foreign: ForeignGroups; live: Live; access: AccessControl; usage: UsageControl; version: string; /** Número de la última aplicación de Android publicada. Cero si no se sabe. */ apk: number; /** Distinto en cada arranque: si dos direcciones dicen el mismo, son el mismo servidor. */ run: string; healthy: () => void; describe: () => unknown; }
+export interface RouteDeps { groups: Groups; foreign: ForeignGroups; rates: Rates; live: Live; access: AccessControl; usage: UsageControl; version: string; /** Número de la última aplicación de Android publicada. Cero si no se sabe. */ apk: number; /** Distinto en cada arranque: si dos direcciones dicen el mismo, son el mismo servidor. */ run: string; healthy: () => void; describe: () => unknown; }
 const id = text({ max: 64 });
 
-export function routes({ groups, foreign, live, access, usage, version, apk, run, healthy, describe }: RouteDeps): Route[] {
+export function routes({ groups, foreign, rates, live, access, usage, version, apk, run, healthy, describe }: RouteDeps): Route[] {
   const G = '/groups/{group}', group = (x: Input) => x.params['group']!;
   return [
     { method: 'get', path: '/health', summary: 'Estado del servicio', response: object({ status: oneOf('ok'), version: text({ max: 20 }) }), run: () => { healthy(); return { status: 'ok', version }; } },
@@ -76,6 +77,7 @@ export function routes({ groups, foreign, live, access, usage, version, apk, run
       run: async (x) => { const out = x.listen(); out.closed(live.watch(group(x), { member: x.actor.member, expense: x.query.expense ?? null, send: out.send })); out.send({ type: 'changed', seq: (await groups.read(group(x), MAX)).group.seq }); },
     },
     { method: 'post', path: `${G}/commands`, summary: 'Aplicar una orden. Repetirla con el mismo `id` no la aplica dos veces', body: c.command, response: c.result, run: (x) => groups.execute(group(x), x.actor, x.body) },
+    { method: 'get', path: `${G}/rate`, summary: 'A cuánto estaba una moneda un día, para un gasto de este grupo. Es una ayuda: se guarda el que diga quien apunta el gasto', query: c.rateQuery, response: c.rate, run: async (x) => rates.on(x.query.currency, (await groups.read(group(x), MAX)).group.currency, x.query.date) },
     { method: 'get', path: `${G}/history`, summary: 'Historial, del más reciente al más antiguo', query: object({ before: optional(digits(1, MAX)), expense: optional(id), limit: optional(digits(1, 100)) }), response: c.history, run: (x) => groups.history(group(x), x.query) },
     { method: 'get', path: `${G}/balances`, summary: 'Saldos y pagos para quedar en paz', response: c.balanceSheet, run: (x) => groups.balances(group(x)) },
     { method: 'get', path: `${G}/balances/{member}`, summary: 'Los gastos que forman el saldo de alguien', response: c.statementOf, run: (x) => groups.statement(group(x), x.params['member']!) },

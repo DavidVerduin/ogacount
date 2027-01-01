@@ -89,10 +89,15 @@ export interface Store {
   atomic<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 
+/** Cuántas unidades de cada moneda son un euro. */
+export interface RateTable { rates: Readonly<Record<string, number>>; }
+/** Consulta fuera el cambio de un día. Si no se puede, lanza `OutsideError`. */
+export interface RateSource { on(date: string): Promise<RateTable>; }
+
 /** Un grupo leído de otra aplicación. Importes siempre en positivo: el signo lo dice `kind`. */
 export interface Foreign { title: string; currency: string; members: { id: string; name: string; active: boolean }[]; entries: ForeignEntry[]; }
-/** `weight` a `null`: su parte se puso a mano. `at`: cuándo se apuntó. `remarks`: lo que aquí no tiene un sitio propio. */
-export interface ForeignEntry { id: string; kind: Expense['kind']; title: string; remarks: string[]; date: string; at: number; payer: string; amount: number; shares: { member: string; amount: number; weight: number | null }[]; }
+/** `weight` a `null`: su parte se puso a mano. `at`: cuándo se apuntó. `remarks`: lo que aquí no tiene un sitio propio. `local`: lo mismo en la moneda en que se pagó, con las partes en el mismo orden. */
+export interface ForeignEntry { id: string; kind: Expense['kind']; title: string; remarks: string[]; date: string; at: number; payer: string; amount: number; shares: { member: string; amount: number; weight: number | null }[]; local?: { currency: string; amount: number; shares: number[] } | undefined; }
 /** Lee grupos de otra aplicación. Nunca escribe en ella. */
 export interface ForeignSource {
   /** Qué grupo es, a partir del enlace que se comparte. `null`: no es un enlace suyo. */

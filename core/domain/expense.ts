@@ -1,6 +1,7 @@
 /** Un gasto: lo que se pagó, dividido en líneas. Un gasto normal es un gasto de una sola línea. */
 import { isDate } from './dates.ts';
-import { isAmount, money, type Cents } from './money.ts';
+import { checkExchange, convert, convertAll, type Exchange } from './exchange.ts';
+import { decimalsOf, isAmount, money, type Cents } from './money.ts';
 import { unitsOf } from './receipt.ts';
 import { rule } from './rule.ts';
 import { allocate, checkShares, portion, type Portion, type Share } from './split.ts';
@@ -11,8 +12,8 @@ export interface Payer { member: string; amount: Cents | null; }
 export interface Item { id: string; name: string; amount: Cents; shares: Share[]; }
 /** Lo que va aparte de las líneas. `shares` a `null`: según lo que ha consumido cada uno. */
 export interface Extra { id: string; kind: 'tip' | 'tax' | 'discount'; amount: Cents; shares: Share[] | null; }
-/** `income`: dinero que entra al grupo y se reparte. `transfer`: alguien le paga a otro. */
-export interface Expense { id: string; kind: 'expense' | 'income' | 'transfer'; title: string; date: string; note: string; payers: Payer[]; items: Item[]; extras: Extra[]; }
+/** `income`: dinero que entra al grupo y se reparte. `transfer`: alguien le paga a otro. Con `exchange`, todos los importes están en esa moneda. */
+export interface Expense { id: string; kind: 'expense' | 'income' | 'transfer'; title: string; date: string; note: string; payers: Payer[]; items: Item[]; extras: Extra[]; exchange?: Exchange | null | undefined; }
 
 export const MAX_ITEMS = 200, MAX_EXTRAS = 10, MAX_NAME = 80, MAX_NOTE = 500;
 const EXTRA_NAMES = { tip: 'Propina', tax: 'Impuesto', discount: 'Descuento' } as const;
@@ -53,7 +54,9 @@ export function breakdown(e: Expense): Breakdown {
 
   const total = totalOf(e), assigned = total - unassigned, sign = e.kind === 'income' ? -1 : 1, net = new Map<string, Cents>();
   const paid = e.payers.some((p) => p.amount === null) ? total : e.payers.reduce((a, p) => a + p.amount!, 0);
-  for (const [k, v] of allocate(assigned, e.payers.map((p) => [p.member, p.amount ?? 1] as const), `${e.id}|pago`)) add(net, k, sign * v);
+  // Lo pagado en otra moneda puede no llegar a un céntimo de la del grupo: entonces nadie pagó más que otro.
+  const nothing = e.payers.every((p) => p.amount === 0);
+  for (const [k, v] of allocate(assigned, e.payers.map((p) => [p.member, nothing ? 1 : (p.amount ?? 1)] as const), `${e.id}|pago`)) add(net, k, sign * v);
   for (const [k, v] of shares) add(net, k, -sign * v);
   return { total, paid, shares, unassigned, net, items, extras };
 }
@@ -64,9 +67,30 @@ function byConsumption(amount: Cents, consumed: [string, Cents][], seed: string)
   return { shares, unassigned };
 }
 
+/**
+ * El mismo gasto en la moneda del grupo: lo que cuenta para los saldos. Se convierte el total y las líneas se ajustan a él, así que nunca falta ni sobra un céntimo.
+ * Lo que va por partes se vuelve a repartir sobre lo convertido, con las reglas de siempre.
+ */
+export function inGroup<T extends Expense>(e: T): T {
+  const x = e.exchange; if (!x) return e;
+  const lines = convertAll([...e.items.map((i) => i.amount), ...e.extras.map(signed)], x, convert(totalOf(e), x)), given = e.payers.filter((p) => p.amount !== null).map((p) => p.amount!), paid = convertAll(given, x, convert(given.reduce((a, v) => a + v, 0), x));
+  /** Los importes fijos y lo que queda suman la línea: una línea repartida entera lo sigue estando. */
+  const fixed = (shares: Share[], before: Cents, after: Cents) => { const l = shares.filter((s) => s.mode === 'fixed'), sums = convertAll([...l.map((s) => s.value), before - l.reduce((a, s) => a + s.value, 0)], x, after); return shares.map((s) => (s.mode === 'fixed' ? { ...s, value: sums[l.indexOf(s)]! } : s)); };
+  return {
+    ...e, exchange: null, payers: e.payers.map((p) => (p.amount === null ? p : { ...p, amount: paid.shift()! })), items: e.items.map((i, n) => ({ ...i, amount: lines[n]!, shares: fixed(i.shares, i.amount, lines[n]!) })),
+    extras: e.extras.map((t, n) => { const v = lines[e.items.length + n]!; return { ...t, amount: Math.abs(v), shares: t.shares && fixed(t.shares, signed(t), v) }; }),
+  };
+}
+/** Cambia la moneda de un gasto sin cambiar sus números: «1200» apuntado como euros y que eran yenes sigue siendo 1200. */
+export function restate<T extends Expense>(e: T, home: string, exchange: Exchange | null): T {
+  const k = 10 ** (decimalsOf(exchange?.currency ?? home) - decimalsOf(e.exchange?.currency ?? home)), v = (c: Cents) => Math.round(c * k), shares = (l: Share[]) => (k === 1 ? l : l.map((s) => (s.mode === 'fixed' ? { ...s, value: v(s.value) } : s)));
+  return { ...e, exchange, payers: e.payers.map((p) => ({ ...p, amount: p.amount && v(p.amount) })), items: e.items.map((i) => ({ ...i, amount: v(i.amount), shares: shares(i.shares) })), extras: e.extras.map((x) => ({ ...x, amount: v(x.amount), shares: x.shares && shares(x.shares) })) };
+}
+
 /** Lanza `RuleError` si el gasto no se puede guardar. */
 export function checkExpense(e: Expense, members: ReadonlySet<string>, currency = 'EUR'): void {
-  const format = (c: Cents) => money(c, currency), ids = new Set<string>();
+  if (e.exchange) { rule(e.kind !== 'transfer', 'Un pago va en la moneda del grupo'); checkExchange(e.exchange, currency); }
+  const format = (c: Cents) => money(c, e.exchange?.currency ?? currency), ids = new Set<string>();
   const id = (v: string) => { rule(!ids.has(v), 'Hay dos líneas con el mismo identificador'); ids.add(v); };
   rule(e.title.length <= MAX_NAME, `El nombre admite ${MAX_NAME} caracteres como máximo`);
   rule(e.title.trim(), 'Ponle un nombre al gasto');
@@ -86,7 +110,7 @@ export function checkExpense(e: Expense, members: ReadonlySet<string>, currency 
     if (x.shares) checkShares(x.shares, signed(x), members, what, format);
   }
   const total = totalOf(e);
-  rule(isAmount(total), 'El total es demasiado grande'); rule(total >= 0, 'Los descuentos superan el total');
+  rule(isAmount(total) && (!e.exchange || isAmount(convert(total, e.exchange))), 'El total es demasiado grande'); rule(total >= 0, 'Los descuentos superan el total');
   rule(e.payers.length, 'Indica quién ha pagado');
   rule(new Set(e.payers.map((p) => p.member)).size === e.payers.length, 'Hay un pagador repetido');
   for (const p of e.payers) {

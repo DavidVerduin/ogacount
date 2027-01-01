@@ -1,10 +1,13 @@
 /**
- * Lo único de Ogacount que llama a internet, y solo para leer un grupo de Tricount por su código. Va en la puerta: la aplicación, que tiene los datos,
- * no puede salir, y lo único que puede pedirle es «léeme este código». No hay ninguna operación que escriba en Tricount.
+ * Lee de internet un grupo de Tricount por su código. Va en la puerta: la aplicación, que tiene los datos, no puede salir,
+ * y lo único que puede pedirle es «léeme este código» y «a cuánto estaban las monedas este día». No hay ninguna operación que escriba en Tricount.
  * Tricount no publica esta API. Cómo se sabe y qué dicen sus condiciones: docs/investigacion.md.
  */
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { RequestListener } from 'node:http';
+import { isDate } from '../../../../core/domain/dates.ts';
+import type { RatesReader } from '../rates/reader.ts';
+import { capped } from '../system/capped.ts';
 
 const HOST = 'https://api.tricount.bunq.com', MAX_BYTES = 30_000_000, WAIT_MS = 30_000;
 /** Solo contesta a quien se presenta como su aplicación: a cualquier otro nombre responde «Invalid client request». Si deja de admitir esta versión, hay que poner aquí una más nueva. */
@@ -22,9 +25,7 @@ export function tricountReader(ask: typeof fetch = fetch): Reader {
       method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(WAIT_MS), ...(body ? { body: JSON.stringify(body) } : {}),
       headers: { 'User-Agent': AGENT, 'app-id': app, 'X-Bunq-Client-Request-Id': randomUUID(), 'Content-Type': 'application/json', ...(token ? { 'X-Bunq-Client-Authentication': token } : {}) },
     });
-    let size = 0; const parts: Uint8Array[] = [];
-    for await (const part of r.body ?? []) { if ((size += part.length) > MAX_BYTES) throw new Error('respuesta demasiado grande'); parts.push(part); }
-    return { status: r.status, body: Buffer.concat(parts).toString('utf8') };
+    return { status: r.status, body: await capped(r, MAX_BYTES) };
   }
   async function open(): Promise<Session> {
     const app = randomUUID(), { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -44,11 +45,11 @@ export function tricountReader(ask: typeof fetch = fetch): Reader {
 }
 
 /** Lo que la aplicación puede pedir a la puerta. Nada más que esto sale de ella. */
-export function readerDoor(read: Reader, log: Pick<Console, 'error'> = console): RequestListener {
+export function readerDoor(read: Reader, rates: RatesReader, log: Pick<Console, 'error'> = console): RequestListener {
   return (req, res) => {
-    const code = /^\/tricount\/(\w+)$/.exec(req.url ?? '')?.[1] ?? '', say = (status: number, body: string) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }).end(body); };
-    if (req.method !== 'GET' || !CODE.test(code)) { say(404, '{}'); return; }
+    const [, what = '', arg = ''] = /^\/(tricount|cambio)\/([\w-]+)$/.exec(req.url ?? '') ?? [], say = (status: number, body: string) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }).end(body); };
+    if (req.method !== 'GET' || !(what === 'cambio' ? isDate(arg) : CODE.test(arg))) { say(404, '{}'); return; }
     // El código no va al registro: con él se puede abrir el grupo.
-    read(code).then((r) => { if (r.status === 200) say(200, r.body); else { log.error(`[tricount] responde ${r.status}`); say(502, '{}'); } }, (e: unknown) => { log.error(`[tricount] ${e instanceof Error ? e.message : e}`); say(502, '{}'); });
+    (what === 'cambio' ? rates : read)(arg).then((r) => { if (r.status === 200) say(200, r.body); else { log.error(`[${what}] responde ${r.status}`); say(502, '{}'); } }, (e: unknown) => { log.error(`[${what}] ${e instanceof Error ? e.message : e}`); say(502, '{}'); });
   };
 }

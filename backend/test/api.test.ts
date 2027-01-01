@@ -9,7 +9,7 @@ import { openDb } from '../src/adapters/sqlite/db.ts';
 import { sqliteStore } from '../src/adapters/sqlite/store.ts';
 import { originOf } from '../src/adapters/http/session.ts';
 import { start } from './helpers.ts';
-import { ID, registry, sierra } from './tricount-falso.ts';
+import { CAMBIO, ID, registry, sierra } from './tricount-falso.ts';
 
 const G = 'grupo-de-prueba-0000001', H = 'grupo-de-prueba-0000002', NEW = { id: G, name: 'Piso secreto', members: [{ id: 'ana', name: 'Ana' }, { id: 'luis', name: 'Luis' }], me: 'ana' }, CLAVE = 'clave-de-pruebas';
 const CENA = { id: 'c1', type: 'expense.create', expense: { id: 'cena', title: 'Cena', date: '2026-12-27', payers: [{ member: 'ana', amount: null }], items: [{ id: 'vino', name: 'Vino', amount: 1800 }, { id: 'carne', name: 'Carne', amount: 1300, shares: [] }] } };
@@ -37,7 +37,7 @@ async function scene(t: TestContext, env = {}) {
 }
 
 test('la API y su descripción coinciden: mismas rutas y mismas respuestas', async (t) => {
-  const door = http.createServer((_req, res) => void res.end(JSON.stringify(registry(house)))), house = sierra().slice(0, 2); await new Promise<void>((r) => door.listen(0, '127.0.0.1', r)); t.after(() => { door.closeAllConnections(); door.close(); });
+  const door = http.createServer((req, res) => void res.end(JSON.stringify(req.url!.startsWith('/cambio/') ? CAMBIO : registry(house)))), house = sierra().slice(0, 2); await new Promise<void>((r) => door.listen(0, '127.0.0.1', r)); t.after(() => { door.closeAllConnections(); door.close(); });
   const s = await scene(t, { TRICOUNT_URL: `http://127.0.0.1:${(door.address() as AddressInfo).port}` }), { ana } = s, luis = await s.guest('luis');
   const a = await ana.post(`/groups/${G}/commands`, CENA); assert.equal(a.status, 200); assert.equal(a.body.group.seq, 1); assert.equal(a.body.change.actor.name, 'Ana'); assert.deepEqual(a.body.expense.items[0].shares.map((x: any) => x.member), ['ana', 'luis']);
   const join = { id: 'c2', type: 'item.join', expense: 'cena', item: 'carne', member: 'luis' }, [x, y] = await Promise.all([luis.post(`/groups/${G}/commands`, join), luis.post(`/groups/${G}/commands`, join)]); assert.deepEqual(x.body, y.body); assert.equal(x.body.change.actor.name, 'Luis');
@@ -47,6 +47,8 @@ test('la API y su descripción coinciden: mismas rutas y mismas respuestas', asy
   assert.equal((await luis.post('/accounts', { username: 'Luis', displayName: 'Luis', password: CLAVE })).body.username, 'luis'); assert.equal((await luis.patch('/me', { password: 'otra-clave-1', currentPassword: CLAVE })).status, 200); assert.equal((await luis.patch('/me', { displayName: 'L' })).body.displayName, 'L'); assert.equal((await luis.get('/admin')).status, 403);
   const users = (await ana.get('/admin')).body.users; assert.equal((await ana.put('/admin/registration', { registrationOpen: true })).body.registrationOpen, true); assert.equal((await ana.patch(`/admin/users/${users[1].id}`, { disabled: false })).status, 200); assert.equal((await ana.post(`/groups/${G}/invitation`, { closeSessions: false })).status, 200);
   await luis.live(G); assert.equal((await luis.del(`/groups/${G}/me`)).status, 200); assert.equal((await luis.del('/session')).status, 200); assert.equal(luis.jar.size, 0); await ana.get('/health'); assert.equal((await ana.get('/version')).body.apk, 0); await ana.get('/openapi.json'); await ana.post('/usage', { trips: [], sequels: [] });
+  const rate = (await ana.get(`/groups/${G}/rate?currency=JPY&date=2026-12-27`)).body; assert.deepEqual(rate, { exchange: { currency: 'JPY', from: 17_211, to: 10_000 }, date: '2026-12-27' }); for (const [status, q] of [[422, 'currency=EUR&date=2026-12-27'], [502, 'currency=ARS&date=2026-12-27'], [400, 'currency=XXX&date=2026-12-27'], [400, 'currency=JPY'], [400, 'currency=JPY&date=ayer']] as const) assert.equal((await ana.get(`/groups/${G}/rate?${q}`)).status, status, q);
+  const ramen = (await ana.post(`/groups/${G}/commands`, { id: 'y1', type: 'expense.create', expense: { id: 'ramen', title: 'Ramen', date: '2026-12-27', payers: [{ member: 'ana', amount: null }], items: [{ id: 'l', name: '', amount: 5000 }], exchange: rate.exchange } })).body; assert.equal(ramen.expense.exchange.currency, 'JPY'); assert.equal((await ana.get(`/groups/${G}/balances/ana`)).body.lines.find((l: any) => l.expense === 'ramen').credit, 2905); assert.equal((await ana.post(`/groups/${G}/commands`, { id: 'y2', type: 'expense.edit', expense: 'ramen', changes: { exchange: null } })).body.expense.exchange, null);
   const from = new Date().toLocaleDateString('sv'), fixed = await ana.post(`/groups/${G}/commands`, { id: 'r1', type: 'repeat.set', repeat: { id: 'net', title: 'Internet', every: 'month', from, payers: [{ member: 'ana', amount: null }], amount: 3000 } }); assert.equal(fixed.body.group.repeats[0].next, from);
   const after = (await ana.get(`/groups/${G}`)).body; assert.ok(after.group.repeats[0].next > from); assert.deepEqual(after.expenses.filter((e: any) => e.repeat).map((e: any) => e.id), [`net-${from}`], 'el de hoy ya está al recibir la respuesta');
   const file = (await ana.get(`/groups/${G}/export`)).body; assert.equal((await ana.post('/groups/import', { id: H, file })).status, 201); assert.deepEqual((await ana.get(`/groups/${H}/balances`)).body, (await ana.get(`/groups/${G}/balances`)).body);

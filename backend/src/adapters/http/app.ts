@@ -5,6 +5,7 @@ import { POLICY, type AccessControl } from '../../../../core/application/access.
 import { AccessError, ConflictError, ForbiddenError, NotFoundError, OutsideError, TooManyError } from '../../../../core/application/errors.ts';
 import type { ForeignGroups } from '../../../../core/application/foreign.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
+import type { Rates } from '../../../../core/application/rates.ts';
 import { budget } from '../../../../core/application/limiter.ts';
 import type { Live } from '../../../../core/application/live.ts';
 import { ShapeError } from '../../../../core/application/shape.ts';
@@ -36,10 +37,10 @@ export function sameOrigin(req: Pick<Request, 'headers'>): boolean {
 const STATUS = [[ShapeError, 400], [AccessError, 401], [ForbiddenError, 403], [NotFoundError, 404], [ConflictError, 409], [RuleError, 422], [TooManyError, 429], [OutsideError, 502]] as const;
 const statusOf = (e: any): number => STATUS.find(([type]) => e instanceof type)?.[1] ?? (isFull(e) ? 507 : e.status || e.statusCode || 500);
 
-export interface AppDeps { config: Config; groups: Groups; foreign: ForeignGroups; live: Live; access: AccessControl; usage: UsageControl; healthy: () => void; log?: Pick<Console, 'error' | 'warn'>; pingMs?: number; /** Es la entrada de internet, a la que solo llega el túnel. */ remote?: boolean; }
+export interface AppDeps { config: Config; groups: Groups; foreign: ForeignGroups; rates: Rates; live: Live; access: AccessControl; usage: UsageControl; healthy: () => void; log?: Pick<Console, 'error' | 'warn'>; pingMs?: number; /** Es la entrada de internet, a la que solo llega el túnel. */ remote?: boolean; }
 
 /** Adaptador de entrada: traduce HTTP a casos de uso. No contiene reglas de negocio. */
-export function createApp({ config, groups, foreign, live, access, usage, healthy, log = console, pingMs, remote = false }: AppDeps) {
+export function createApp({ config, groups, foreign, rates, live, access, usage, healthy, log = console, pingMs, remote = false }: AppDeps) {
   const app = express();
   app.disable('x-powered-by');
   // Por el túnel, la dirección buena es la última de la lista: la pone él. Las anteriores las puede haber escrito cualquiera.
@@ -58,7 +59,7 @@ export function createApp({ config, groups, foreign, live, access, usage, health
     if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req)) fail(403, 'Origen no permitido');
     next();
   });
-  const api = express.Router(), table = routes({ groups, foreign, live, access, usage, version: VERSION, apk: config.apkCode, run: randomIds.next(), healthy, describe: () => openapi(table, VERSION) });
+  const api = express.Router(), table = routes({ groups, foreign, rates, live, access, usage, version: VERSION, apk: config.apkCode, run: randomIds.next(), healthy, describe: () => openapi(table, VERSION) });
   // Un fichero grande solo se lee si lo envía alguien con cuenta.
   for (const r of table.filter((x) => x.upload)) app.post(`/api/v1${r.path}`, async (req, _res, next) => { access.startImport(await access.viewer(tokenOf(req, remote))); next(); }, express.json({ limit: '20mb' }));
   app.use(express.json({ limit: '256kb' }));
