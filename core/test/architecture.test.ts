@@ -28,3 +28,12 @@ test('lo permitido no molesta', () => {
   ];
   for (const [file, code] of ok) assert.deepEqual(violations(file, code), [], code);
 });
+
+test('la pasada nocturna no deja ficheros fuera: ni pruebas con las que comprobar, ni código que comprobar', () => {
+  const read = (f: string) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), used = JSON.parse(read('stryker.config.json')).tap.testFiles as string[], night = read('../.github/workflows/nocturno.yml');
+  const tests = fs.readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.test.ts') && f !== 'architecture.test.ts');
+  assert.deepEqual(tests.filter((f) => !used.includes(`test/${f}`)), [], 'falta en stryker.config.json');
+  // `contract.ts` solo describe formas; los otros dos, tipos y clases de error.
+  const code = fs.readdirSync(new URL('../application', import.meta.url)).filter((f) => !['contract.ts', 'errors.ts', 'ports.ts'].includes(f));
+  assert.deepEqual(code.filter((f) => !night.includes(`application/${f}`)), [], 'falta en nocturno.yml');
+});
