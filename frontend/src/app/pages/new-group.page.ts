@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { CURRENCIES } from '@core/domain/group';
 import { ApiError, newId, post } from '../core/api';
 import { Session } from '../core/session';
@@ -9,7 +9,7 @@ import { Topbar } from '../ui/topbar';
 
 const names = new Intl.DisplayNames('es', { type: 'currency' });
 @Component({
-  selector: 'page-new-group', imports: [FormsModule, Icon, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'page-new-group', imports: [FormsModule, RouterLink, Icon, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<ui-topbar back="/" heading="Grupo nuevo"/><main class="page"><form (ngSubmit)="create()">
     <section class="panel"><label class="field"><span>Nombre del grupo</span><input name="g" [(ngModel)]="name" maxlength="80" placeholder="Viaje, piso, cena…" autocomplete="off" required></label>
       <label class="field"><span>Moneda</span><select name="c" [(ngModel)]="currency">@for (c of currencies; track c[0]) { <option [value]="c[0]">{{ c[1] }}</option> }</select></label></section>
@@ -18,6 +18,7 @@ const names = new Intl.DisplayNames('es', { type: 'currency' });
       <div class="add"><label class="field"><span>Añadir a alguien</span><input #other name="o" [(ngModel)]="next" (ngModelChange)="error.set('')" maxlength="40" autocomplete="off" enterkeyhint="next" (keydown.enter)="$event.preventDefault(); add()"></label><button class="btn" type="button" (click)="add()"><ui-icon name="plus"/>Añadir</button></div>
       <p class="small muted">Así, al entrar, cada uno elige su nombre. También pueden añadirse ellos.</p></section>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }<button class="btn primary" [disabled]="busy()">Crear grupo</button></form>
+    <section class="panel"><h2>¿Lo tienes en Tricount?</h2><p class="muted">Con el enlace del grupo se traen todos sus gastos, con lo que puso cada uno.</p><a class="btn" routerLink="/nuevo/tricount"><ui-icon name="download"/>Traer de Tricount</a></section>
     <section class="panel"><h2>¿Tienes una copia?</h2><p class="muted">El grupo se crea con todos sus gastos y su historial. La copia se descarga en los ajustes de cada grupo.</p>
       <label class="btn"><ui-icon name="upload"/>{{ busy() ? 'Un momento…' : 'Elegir el fichero' }}<input type="file" accept=".json,application/json" [disabled]="busy()" (change)="bring($any($event.target))"></label>@if (wrong()) { <p class="error" role="alert">{{ wrong() }}</p> }</section></main>`,
   styles: `form{display:grid;gap:1rem} ul{list-style:none;padding:0;display:grid} li{display:flex;align-items:center;min-height:48px;border-bottom:1px solid var(--line);overflow-wrap:anywhere} .add{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end} .add .field{flex:1 1 11rem} label.btn{position:relative} [type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}`,

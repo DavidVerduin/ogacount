@@ -65,7 +65,7 @@ const path = list(text({ max: 64 }), 6);
 export const clash = object({ path, expected: anything, current: anything });
 export const change: Shape<Change> = object({
   id, seq, at: when, actor: object({ id: text({ max: 80 }), name: text({ max: 80 }), member: nullable(id) }), type: text({ max: 40 }), expense: nullable(id), title: name,
-  edits: list(object({ path, before: anything, after: anything, index: optional(integer(0, MAX_ITEMS)) }), 2000), undoes: nullable(id),
+  edits: list(object({ path, before: anything, after: anything, index: optional(integer(0, MAX_ITEMS)) }), 2000), undoes: nullable(id), batch: optional(list(id, 20_000)),
 });
 /** Copia de un grupo. Lleva los gastos borrados y el historial. */
 export const backup = object({ format: oneOf('ogacount'), version: integer(1, 1), exportedAt: when, group: object(groupFields), expenses: list(expense, 20_000), changes: list(change, 100_000) });
@@ -79,6 +79,17 @@ export const liveEvent: Shape<LiveEvent> = tagged({}, { changed: { seq }, watchi
 export const history = object({ changes: list(change, 100), more: flag });
 const cents = integer(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 export const balanceSheet = object({ balances: list(object({ member: id, amount: cents }), 1000), transfers: list(object({ from: id, to: id, amount: cents }), 1000) });
+const link = text({ max: 1000 });
+export const foreignLink = object({ link });
+/** `change`: el identificador que tendrá la importación en el historial. */
+export const foreignGroup = object({ id: groupId, link, me: id, change: id });
+export const foreignMore = object({ id });
+/** Lo que se traería, sin haberlo guardado. `balance`: cómo quedaría cada uno. `group`: ya se importó antes, y esto es solo lo nuevo. */
+export const foreignPreview = object({
+  title: name, currency: oneOf(...CURRENCIES), group: nullable(object({ id: groupId, name })), members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), balance: cents, fresh: flag }), MAX_MEMBERS),
+  expenses: integer(0, 100_000), transfers: integer(0, 100_000), spent: cents, from: nullable(date), to: nullable(date), latest: list(object({ id, title: name, date, amount: cents, kind }), 5),
+});
+export type ForeignPreview = Infer<typeof foreignPreview>;
 export const statementOf = object({ member: id, balance: cents, lines: list(object({ expense: id, credit: cents, share: cents, net: cents, pending: cents }), 100_000) });
 export type Result = Infer<typeof result>;
 
@@ -100,8 +111,8 @@ const role = oneOf('admin', 'user');
 export const account = object({ id: text({ max: 64 }), username, displayName, role, prefs });
 /** `canRegister`: el registro está abierto, o ha entrado en algún grupo como invitado. */
 export const sessionInfo = object({ user: nullable(account), canRegister: flag });
-/** Lo que se ve al entrar en un grupo. `taken`: otra persona ya ha dicho ser ese participante. */
-export const lobby = object({ id: groupId, name, me: nullable(id), owner: flag, members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), taken: flag }), MAX_MEMBERS) });
+/** Lo que se ve al entrar en un grupo. `taken`: otra persona ya ha dicho ser ese participante. `imported`: se trajo de otra aplicación, y se puede mirar si allí hay algo nuevo. */
+export const lobby = object({ id: groupId, name, me: nullable(id), owner: flag, imported: flag, members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), taken: flag }), MAX_MEMBERS) });
 export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, archived: flag, people: integer(0, MAX_MEMBERS), balance: cents }), 1000), deleted: list(object({ id: groupId, name, until: when }), 1000) });
 export const invitation = object({ password: text({ max: 200 }) });
 export const adminView = object({ registrationOpen: flag, users: list(object({ id: text({ max: 64 }), username, displayName, role, prefs, disabled: flag, createdAt: when }), 10_000) });

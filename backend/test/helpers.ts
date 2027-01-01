@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { accessService } from '../../core/application/access.ts';
+import { foreignService } from '../../core/application/foreign.ts';
 import { groupService } from '../../core/application/groups.ts';
 import { liveService, type LiveEvent } from '../../core/application/live.ts';
 import { usageService } from '../../core/application/usage.ts';
@@ -14,6 +15,7 @@ import { sqliteStore } from '../src/adapters/sqlite/store.ts';
 import { sqliteUsage } from '../src/adapters/sqlite/usage.ts';
 import { randomIds, systemClock } from '../src/adapters/system/system.ts';
 import { nodeVault } from '../src/adapters/system/vault.ts';
+import { tricountSource } from '../src/adapters/tricount/source.ts';
 import { loadConfig } from '../src/config.ts';
 
 /** Servidor real en un puerto libre con base temporal. Cada cliente guarda sus cookies. */
@@ -23,7 +25,8 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
   const db = openDb(path.join(dir, 'ogacount.db'), { maxMb: config.maxDbMb }), errors: unknown[][] = [], warnings: string[] = [];
   const store = sqliteStore(db), clock = systemClock, access = accessService({ store, clock, ids: randomIds, vault: nodeVault });
   const live = liveService(), groups = groupService({ store, clock, publisher: live }), log = sqliteUsage(db), usage = usageService({ log, clock, perHour: config.usagePerHour });
-  const app = createApp({ config, groups, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), remote, log: { error: (...a: unknown[]) => void errors.push(a), warn: (...a: unknown[]) => void warnings.push(a.join(' ')) } }), server = listener(app);
+  const foreign = foreignService({ store, clock, publisher: live, source: tricountSource(config.tricountUrl), access });
+  const app = createApp({ config, groups, foreign, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), remote, log: { error: (...a: unknown[]) => void errors.push(a), warn: (...a: unknown[]) => void warnings.push(a.join(' ')) } }), server = listener(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   t.after(() => { server.closeAllConnections(); server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });

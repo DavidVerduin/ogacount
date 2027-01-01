@@ -73,7 +73,7 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
   const onlyOwner = async (tx: Tx, v: Viewer | null, group: string) => { await openGrant(tx, v, group); if (!(await isOwner(tx, v!, group))) throw new ForbiddenError('Solo puede hacerlo quien creó el grupo'); };
   async function lobbyOf(tx: Tx, v: Viewer, group: string): Promise<Lobby> {
     const g = found(await tx.group(group), NOT_IN), all = await tx.grantsIn(group), taken = new Set(all.filter((x) => x.open && x.subject !== v.subject).map((x) => x.member));
-    return { id: g.id, name: g.name, me: all.find((x) => x.subject === v.subject)!.member, owner: await isOwner(tx, v, group), members: g.members.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name, taken: taken.has(m.id) })) };
+    return { id: g.id, name: g.name, me: all.find((x) => x.subject === v.subject)!.member, owner: await isOwner(tx, v, group), imported: (await tx.source(group)) !== null, members: g.members.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name, taken: taken.has(m.id) })) };
   }
   /** Guarda un grupo nuevo, su puerta y a quien lo crea dentro de él. */
   async function own(tx: Tx, v: Viewer, user: User, group: Group, member: string | null, fill: () => Promise<void>): Promise<Lobby> {
@@ -149,6 +149,8 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
       const user = account(v), { group, expenses, changes } = unpack(file, id), me = group.members.filter((m) => m.active && fold(m.name) === fold(user.displayName))[0]?.id ?? null;
       return store.atomic((tx) => own(tx, v!, user, group, me, async () => { for (const e of expenses) await tx.saveExpense(id, e); for (const c of changes) await tx.addChange(id, c); }));
     },
+    /** Guarda un grupo traído de otra aplicación, con lo que `fill` ponga dentro. */
+    adopt: (v: Viewer | null, group: Group, me: string, fill: (tx: Tx) => Promise<void>): Promise<Lobby> => store.atomic(async (tx) => { const user = account(v); rule(group.members.some((m) => m.active && m.id === me), 'Indica quién eres tú'); return own(tx, v!, user, group, me, () => fill(tx)); }),
     myGroups: (v: Viewer | null) => store.atomic(async (tx) => {
       const out = [], deleted = [];
       for (const { group, member } of v ? (await tx.grantsOf(v.subject)).filter((g) => g.open) : []) {

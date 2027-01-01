@@ -3,6 +3,7 @@ import type { Router } from 'express';
 import type { AccessControl, Viewer } from '../../../../core/application/access.ts';
 import { ForbiddenError, TooManyError } from '../../../../core/application/errors.ts';
 import * as c from '../../../../core/application/contract.ts';
+import type { ForeignGroups } from '../../../../core/application/foreign.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
 import type { Live } from '../../../../core/application/live.ts';
 import type { Actor } from '../../../../core/application/ports.ts';
@@ -35,10 +36,10 @@ export interface Route {
   local?: boolean;
   run(x: Input): unknown;
 }
-export interface RouteDeps { groups: Groups; live: Live; access: AccessControl; usage: UsageControl; version: string; healthy: () => void; describe: () => unknown; }
+export interface RouteDeps { groups: Groups; foreign: ForeignGroups; live: Live; access: AccessControl; usage: UsageControl; version: string; healthy: () => void; describe: () => unknown; }
 const id = text({ max: 64 });
 
-export function routes({ groups, live, access, usage, version, healthy, describe }: RouteDeps): Route[] {
+export function routes({ groups, foreign, live, access, usage, version, healthy, describe }: RouteDeps): Route[] {
   const G = '/groups/{group}', group = (x: Input) => x.params['group']!;
   return [
     { method: 'get', path: '/health', summary: 'Estado del servicio', response: object({ status: oneOf('ok'), version: text({ max: 20 }) }), run: () => { healthy(); return { status: 'ok', version }; } },
@@ -53,6 +54,10 @@ export function routes({ groups, live, access, usage, version, healthy, describe
     { method: 'get', path: '/groups', summary: 'Mis grupos, con mi saldo en cada uno', response: c.groupList, run: (x) => access.myGroups(x.viewer) },
     { method: 'post', path: '/groups', summary: 'Crear un grupo. Exige cuenta', body: c.newGroup, response: c.lobby, status: 201, run: (x) => access.createGroup(x.viewer, x.body) },
     { method: 'post', path: '/groups/import', summary: 'Crear un grupo a partir de una copia. Exige cuenta', upload: true, body: c.restored, response: c.lobby, status: 201, run: (x) => access.importGroup(x.viewer, x.body) },
+    { method: 'post', path: '/foreign', summary: 'Qué se traería de un enlace de Tricount. No guarda nada. Exige cuenta', body: c.foreignLink, response: c.foreignPreview, run: (x) => foreign.preview(x.viewer, x.body.link) },
+    { method: 'post', path: '/foreign/groups', summary: 'Crear un grupo con lo que hay en un enlace de Tricount. Exige cuenta', body: c.foreignGroup, response: c.lobby, status: 201, run: (x) => foreign.create(x.viewer, x.body) },
+    { method: 'get', path: `${G}/foreign`, summary: 'Qué hay nuevo en el grupo de Tricount del que viene este. Exige cuenta', response: c.foreignPreview, run: (x) => foreign.pending(x.viewer, group(x)) },
+    { method: 'post', path: `${G}/foreign`, summary: 'Traer lo nuevo, en un solo cambio que se puede deshacer. Exige cuenta', body: c.foreignMore, response: c.result, run: (x) => foreign.bring(x.viewer, group(x), x.actor, x.body.id) },
     { method: 'post', path: `${G}/enter`, summary: 'Entrar en un grupo con su contraseña', open: true, body: c.entry, response: c.lobby, run: async (x) => { const r = await access.enter(x.origin, x.viewer, group(x), x.body.password); if (r.token) x.keep(r.token); return r.lobby; } },
     { method: 'get', path: `${G}/me`, summary: 'Quién soy en el grupo, y quiénes hay', response: c.lobby, run: (x) => access.lobby(x.viewer, group(x)) },
     { method: 'put', path: `${G}/me`, summary: 'Decir quién soy en el grupo', body: c.choice, response: c.lobby, run: (x) => access.choose(x.viewer, group(x), x.body.member) },

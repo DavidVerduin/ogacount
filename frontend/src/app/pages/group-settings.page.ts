@@ -9,6 +9,7 @@ import { Data } from '../core/data';
 import { dropDrafts } from '../core/draft';
 import { Visits } from '../core/visits';
 import { Here } from '../core/here';
+import { Session } from '../core/session';
 import { saveFile } from '../core/share';
 import { Toast } from '../core/toast';
 import { today } from '../core/when';
@@ -32,6 +33,7 @@ import { WeightsEditor } from '../ui/weights-editor';
     @if (here.lobby()?.owner) { <form class="panel" (ngSubmit)="renew()"><h2>Cambiar la contraseña</h2><p class="muted">Se inventa una nueva. La anterior deja de servir para entrar.</p><label class="check"><input type="checkbox" name="s" [(ngModel)]="close">Pedirla otra vez a quienes ya están dentro</label><button class="btn">Cambiar contraseña</button></form> }
     <section class="panel"><h2>En este dispositivo</h2><p>Eres <b>{{ data.members().get(here.lobby()?.me ?? '')?.name }}</b>.</p><a class="btn" [routerLink]="['/g', g.id]" [queryParams]="{ cambiar: 1 }"><ui-icon name="users"/>Cambiar quién soy</a>
       @if (!here.lobby()?.owner) { <button class="btn danger" type="button" (click)="forget()">Quitar de mi lista</button><p class="small muted">Para volver harán falta el enlace y la contraseña. A los demás no les afecta.</p> }</section>
+    @if (!g.archived && here.lobby()?.imported && user()) { <section class="panel"><h2>Tricount</h2><p class="muted">Este grupo se trajo de allí. Si alguien ha seguido apuntando gastos en Tricount, puedes traer los nuevos.</p><a class="btn" [routerLink]="['/g', g.id, 'tricount']"><ui-icon name="download"/>Buscar gastos nuevos</a></section> }
     <section class="panel"><h2>Descargar</h2><p class="muted">Una hoja de cálculo para mirar los gastos, o una copia completa para guardarla y poder volver a importarla.</p><button class="btn" type="button" (click)="sheetOf()"><ui-icon name="download"/>Hoja de cálculo</button><button class="btn" type="button" (click)="copyOf()"><ui-icon name="download"/>Copia completa</button></section>
     @if (!g.archived || here.lobby()?.owner) { <section class="panel"><h2>Cerrar el grupo</h2>@if (!g.archived) { <p class="muted">Archivado se puede consultar, pero no cambiar. Cualquiera del grupo puede reabrirlo.</p>@if (owing()) { <p class="due">Todavía hay pagos pendientes.</p> }<button class="btn" type="button" (click)="data.say({ type: 'group.edit', changes: { archived: true } }, 'Grupo archivado')"><ui-icon name="archive"/>Archivar grupo</button> }
       @if (here.lobby()?.owner) { <button class="btn danger" type="button" (click)="sure.open()"><ui-icon name="trash"/>Borrar grupo</button> }</section> }</main>
@@ -39,7 +41,7 @@ import { WeightsEditor } from '../ui/weights-editor';
   styles: `.due{color:var(--warn);font-weight:600} ul{list-style:none;padding:0;display:grid} li{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.5rem 0;border-top:1px solid var(--line)} li:first-child{border:0} li .grow{flex:1 1 8rem;overflow-wrap:anywhere} li form{flex:1 1 100%;display:grid;gap:.7rem;padding-bottom:.4rem} .acts,.add{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end} .add .field{flex:1 1 11rem}`,
 })
 export class GroupSettingsPage {
-  readonly data = inject(Data); readonly here = inject(Here); private readonly visits = inject(Visits); private readonly toast = inject(Toast); private readonly router = inject(Router);
+  readonly data = inject(Data); readonly here = inject(Here); readonly user = inject(Session).user; private readonly visits = inject(Visits); private readonly toast = inject(Toast); private readonly router = inject(Router);
   readonly group = input.required<string>(); readonly editing = signal(''); readonly lock = signal(0); readonly busy = signal(false);
   readonly active = computed(() => this.data.group()?.members.filter((m) => m.active) ?? []); readonly gone = computed(() => this.data.group()?.members.filter((m) => !m.active) ?? []);
   readonly owing = computed(() => settle(balances(this.data.expenses(), [])).length > 0);

@@ -51,8 +51,11 @@ Hecha el 2026-12-27. Las decisiones que salen de aquí están en `plan.md`.
 **Descartado:** cifrar los datos en la base (Spliit [#34](https://github.com/spliit-app/spliit/issues/34), 18 👍). En un servidor propio la clave estaría al lado de los datos y no protegería de nada real.
 
 ## Sacar los datos de Tricount
-No hay API oficial. Existe una descrita por terceros mediante ingeniería inversa de la aplicación Android: [API.md de `tricount-api`](https://github.com/elrandar/tricount-api/blob/main/API.md) (licencia MIT, comprobada por su autor el 2026-12-22). **Aún no la hemos probado con un grupo real.**
+No hay API oficial. Existe una descrita por terceros mediante ingeniería inversa de la aplicación Android: [API.md de `tricount-api`](https://github.com/elrandar/tricount-api/blob/main/API.md) (licencia MIT, comprobada por su autor el 2026-12-22). **Probada el 2027-01-01 con un grupo real del propietario:** todos los repartos iguales persona a persona y los mismos saldos.
 
 - Con el código del enlace (`tricount.com/tXXXX`) y una sesión anónima se leen participantes, gastos, repartos e importes por persona.
 - Cada gasto indica si se repartió por proporción (`RATIO` y `share_ratio`) o por importe (`AMOUNT`), así que se conserva el reparto original.
-- **Riesgos:** puede dejar de funcionar sin aviso (Tricount rechaza versiones antiguas de su aplicación), leer un grupo deja vinculada a él la sesión anónima, y no se han revisado las condiciones de uso de Tricount.
+- **Cómo se pregunta:** solo contesta a quien se presenta como su aplicación de Android; con otro nombre responde «Invalid client request». Ogacount usa ese nombre, entra sin cuenta y solo llama a dos direcciones: la que abre la sesión y la que lee el grupo. No envía ningún dato de quien importa.
+- **Condiciones de uso** ([aplicación, 17 de diciembre de 2024](https://tricount.com/documents/terms-conditions), leídas el 2027-01-01): limitan el uso a lo personal, con familia y amigos, y prohíben explotarlo o estorbar al servicio. No mencionan el acceso automático ni las API no oficiales. Conclusión: se acepta para leer un grupo propio, de vez en cuando y a petición de una persona. No es asesoramiento legal.
+- **Riesgos:** puede dejar de funcionar sin aviso, porque Tricount rechaza versiones antiguas de su aplicación. En ese caso se dice y no se guarda nada.
+- **Céntimo suelto:** aquí lo decide el identificador de la línea, así que al importar se busca uno que se lo dé a quien ya lo tenía. El reparto sigue siendo por partes y los importes no cambian.

@@ -48,6 +48,13 @@ export function storeSuite(name: string, open: () => Store): void {
       assert.deepEqual(await seqs({ limit: 2 }), [5, 4]); assert.deepEqual(await seqs({ before: 4, limit: 9 }), [3, 2, 1]); assert.deepEqual(await seqs({ expense: 'e1', limit: 9 }), [5, 3, 1]); assert.deepEqual(await seqs({ expense: 'e1', before: 5, limit: 1 }), [3]);
     });
   });
+  it('recuerda de dónde viene un grupo, y un cambio de varios gastos sale en el historial de cada uno', async () => {
+    const s = open(); await s.atomic(async (tx) => {
+      await tx.saveGroup(group('a')); await tx.saveGroup(group('b')); assert.equal(await tx.source('a'), null); await tx.saveSource('a', 'x'); await tx.saveSource('a', 'y'); assert.equal(await tx.source('a'), 'y'); assert.equal(await tx.source('b'), null);
+      await tx.addChange('a', { ...change(1), batch: ['e1', 'e2'] }); await tx.addChange('a', change(2, 'e1')); await tx.addChange('a', change(3)); const of = async (expense: string) => (await tx.changes('a', { expense, limit: 9 })).map((c) => c.seq); assert.deepEqual(await of('e1'), [2, 1]); assert.deepEqual(await of('e2'), [1]); assert.deepEqual(await of('e'), []); assert.deepEqual((await tx.change('a', 'c1'))!.batch, ['e1', 'e2']);
+      await tx.dropGroup('a'); await tx.saveGroup(group('a')); assert.equal(await tx.source('a'), null);
+    });
+  });
   it('un fallo no deja nada a medias y nadie ve una operación sin terminar', async () => {
     const s = open(); await s.atomic((tx) => tx.saveGroup(group('a')));
     const bad = s.atomic(async (tx) => { await tx.saveGroup(group('a', 9)); await tx.saveExpense('a', expense('e', 9)); await pause(); throw new Error('corte'); });

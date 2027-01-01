@@ -34,6 +34,10 @@ net=$(docker network inspect "${COMPOSE_PROJECT_NAME}_dentro" -f '{{.Id}}'); own
 [ -z "$own" ] || { echo "este equipo es alcanzable desde la red de la aplicación"; exit 1; }
 [ "$(reach "$OGC_NAME")" = nada ] || { echo "la aplicación llega fuera: $(reach "$OGC_NAME")"; exit 1; }
 
+# Lo único que puede pedir fuera es un grupo de Tricount, y se lo lee la puerta. Aquí no se llama a Tricount: basta con que conteste que eso no es un código.
+asks() { docker exec "$OGC_NAME" node -e "fetch('http://puerta:4501$1').then((r) => console.log(r.status), () => console.log('no contesta'))"; }
+[ "$(asks /tricount/x)" = 404 ] && [ "$(asks /v1/user)" = 404 ] || { echo "la puerta no lee para la aplicación, o lee de más"; exit 1; }
+
 # Modo restringido: ni programas ni ficheros ajenos.
 [[ $(docker exec "$OGC_NAME" sh -c 'tr "\\0" " " </proc/1/cmdline') == *--permission* ]] || { echo "Node no está en modo restringido"; exit 1; }
 

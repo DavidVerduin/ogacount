@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -7,14 +9,15 @@ import { openDb } from '../src/adapters/sqlite/db.ts';
 import { sqliteStore } from '../src/adapters/sqlite/store.ts';
 import { originOf } from '../src/adapters/http/session.ts';
 import { start } from './helpers.ts';
+import { ID, registry, sierra } from './tricount-falso.ts';
 
 const G = 'grupo-de-prueba-0000001', H = 'grupo-de-prueba-0000002', NEW = { id: G, name: 'Piso secreto', members: [{ id: 'ana', name: 'Ana' }, { id: 'luis', name: 'Luis' }], me: 'ana' }, CLAVE = 'clave-de-pruebas';
 const CENA = { id: 'c1', type: 'expense.create', expense: { id: 'cena', title: 'Cena', date: '2026-12-27', payers: [{ member: 'ana', amount: null }], items: [{ id: 'vino', name: 'Vino', amount: 1800 }, { id: 'carne', name: 'Carne', amount: 1300, shares: [] }] } };
 type Doc = { paths: Record<string, Record<string, any>> };
 
 /** Servidor con administrador. Cada cliente compara lo que recibe con la descripción publicada, con un validador ajeno al proyecto. */
-async function scene(t: TestContext) {
-  const s = await start(t), doc = (await s.client().get('/api/v1/openapi.json')).body as Doc, used = new Set<string>(); await s.access.ensureAdmin('admin', CLAVE);
+async function scene(t: TestContext, env = {}) {
+  const s = await start(t, env), doc = (await s.client().get('/api/v1/openapi.json')).body as Doc, used = new Set<string>(); await s.access.ensureAdmin('admin', CLAVE);
   const ajv = new Ajv2020({ strict: true }), browser = () => {
     const c = s.client(), call = async (method: string, path: string, body?: unknown) => {
       const r = await c.req(method.toUpperCase(), `/api/v1${path}`, body), clean = path.split('?')[0]!, key = Object.keys(doc.paths).find((p) => new RegExp(`^${p.replace(/\{\w+\}/g, '[^/]+')}$`).test(clean)); assert.ok(key, `${path} no está descrita`);
@@ -34,7 +37,8 @@ async function scene(t: TestContext) {
 }
 
 test('la API y su descripción coinciden: mismas rutas y mismas respuestas', async (t) => {
-  const s = await scene(t), { ana } = s, luis = await s.guest('luis');
+  const door = http.createServer((_req, res) => void res.end(JSON.stringify(registry(house)))), house = sierra().slice(0, 2); await new Promise<void>((r) => door.listen(0, '127.0.0.1', r)); t.after(() => { door.closeAllConnections(); door.close(); });
+  const s = await scene(t, { TRICOUNT_URL: `http://127.0.0.1:${(door.address() as AddressInfo).port}` }), { ana } = s, luis = await s.guest('luis');
   const a = await ana.post(`/groups/${G}/commands`, CENA); assert.equal(a.status, 200); assert.equal(a.body.group.seq, 1); assert.equal(a.body.change.actor.name, 'Ana'); assert.deepEqual(a.body.expense.items[0].shares.map((x: any) => x.member), ['ana', 'luis']);
   const join = { id: 'c2', type: 'item.join', expense: 'cena', item: 'carne', member: 'luis' }, [x, y] = await Promise.all([luis.post(`/groups/${G}/commands`, join), luis.post(`/groups/${G}/commands`, join)]); assert.deepEqual(x.body, y.body); assert.equal(x.body.change.actor.name, 'Luis');
   assert.equal((await ana.get(`/groups/${G}`)).body.expenses.length, 1); assert.equal((await ana.get(`/groups/${G}?since=2`)).body.expenses.length, 0); assert.equal((await ana.get(`/groups/${G}/history?limit=1&expense=cena&before=2`)).body.changes[0].id, 'c1');
@@ -45,6 +49,8 @@ test('la API y su descripción coinciden: mismas rutas y mismas respuestas', asy
   await luis.live(G); assert.equal((await luis.del(`/groups/${G}/me`)).status, 200); assert.equal((await luis.del('/session')).status, 200); assert.equal(luis.jar.size, 0); await ana.get('/health'); await ana.get('/openapi.json'); await ana.post('/usage', { trips: [], sequels: [] });
   const file = (await ana.get(`/groups/${G}/export`)).body; assert.equal((await ana.post('/groups/import', { id: H, file })).status, 201); assert.deepEqual((await ana.get(`/groups/${H}/balances`)).body, (await ana.get(`/groups/${G}/balances`)).body);
   assert.equal((await ana.del(`/groups/${H}`)).status, 200); assert.equal((await ana.get(`/groups/${H}`)).status, 404); assert.equal((await ana.get('/groups')).body.deleted[0].id, H); assert.equal((await ana.post(`/groups/${H}/recover`, undefined)).status, 200); assert.equal((await ana.get(`/groups/${H}`)).status, 200);
+  const link = 'https://tricount.com/tAbCdEf123456', I = 'grupo-importado-0000001'; assert.equal((await ana.post('/foreign', { link })).body.expenses, 2); assert.equal((await ana.post('/foreign/groups', { id: I, link, me: ID.ana, change: 'i1' })).body.imported, true); assert.equal((await ana.post('/foreign', { link: 'nada' })).status, 422);
+  house.push(...sierra().slice(3)); assert.equal((await ana.get(`/groups/${I}/foreign`)).body.transfers, 1); assert.equal((await ana.post(`/groups/${I}/foreign`, { id: 'i2' })).body.change.batch.length, 2); assert.equal((await ana.get(`/groups/${I}/history`)).body.changes.length, 2);
   const stack = (s.app as any).router.stack.find((l: any) => l.name === 'router').handle.stack, real = stack.flatMap((l: any) => Object.keys(l.route.methods).map((m) => `${m} ${l.route.path.replace(/:(\w+)/g, '{$1}')}`)).sort();
   assert.deepEqual(Object.entries(s.doc.paths).flatMap(([p, o]) => Object.keys(o).map((m) => `${m} ${p}`)).sort(), real); assert.deepEqual([...s.used].sort(), real, 'cada ruta se ha probado al menos una vez');
 });

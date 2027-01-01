@@ -25,8 +25,8 @@ export interface Publisher { changed(group: string, seq: number): void; }
 export interface Actor { id: string; name: string; member: string | null; }
 /** Un gasto guardado. `weights` son los coeficientes que había al crearlo; `seq`, su último cambio. */
 export interface ExpenseRecord extends Expense { deleted: boolean; weights: Weight[]; createdAt: number; seq: number; }
-/** Un renglón del historial. `id` es el de la orden que lo causó. `title`, el nombre del gasto en ese momento. */
-export interface Change { id: string; seq: number; at: number; actor: Actor; type: string; expense: string | null; title: string; edits: Edit[]; undoes: string | null; }
+/** Un renglón del historial. `id` es el de la orden que lo causó. `title`, el nombre del gasto en ese momento. `batch`: los gastos que entraron o salieron a la vez, sin repetir aquí lo que llevan. */
+export interface Change { id: string; seq: number; at: number; actor: Actor; type: string; expense: string | null; title: string; edits: Edit[]; undoes: string | null; batch?: string[] | undefined; }
 
 /** Lo que cada uno elige para sí. `help`: ya ha visto la ayuda. `usage`: a falso, no quiere que se mida cómo usa la aplicación. */
 export interface Prefs { theme?: string | undefined; help?: boolean | undefined; usage?: boolean | undefined; }
@@ -70,6 +70,9 @@ export interface Tx {
   deleteGrant(subject: string, group: string): Promise<void>;
   gate(group: string): Promise<Gate | null>;
   saveGate(g: Gate): Promise<void>;
+  /** De qué grupo de otra aplicación viene. */
+  source(group: string): Promise<string | null>;
+  saveSource(group: string, ref: string): Promise<void>;
   /** Grupos borrados antes de ese momento. */
   gone(before: number): Promise<string[]>;
   /** Borra de verdad el grupo y todo lo suyo. */
@@ -80,6 +83,18 @@ export interface Tx {
 export interface Store {
   /** Lo que haga `fn` se guarda entero o no se guarda nada. Las operaciones van de una en una y nadie ve otra a medias. */
   atomic<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
+/** Un grupo leído de otra aplicación. Importes siempre en positivo: el signo lo dice `kind`. */
+export interface Foreign { title: string; currency: string; members: { id: string; name: string; active: boolean }[]; entries: ForeignEntry[]; }
+/** `weight` a `null`: su parte se puso a mano. `at`: cuándo se apuntó. `remarks`: lo que aquí no tiene un sitio propio. */
+export interface ForeignEntry { id: string; kind: Expense['kind']; title: string; remarks: string[]; date: string; at: number; payer: string; amount: number; shares: { member: string; amount: number; weight: number | null }[]; }
+/** Lee grupos de otra aplicación. Nunca escribe en ella. */
+export interface ForeignSource {
+  /** Qué grupo es, a partir del enlace que se comparte. `null`: no es un enlace suyo. */
+  ref(link: string): string | null;
+  /** `null`: ese grupo no existe. Si no contesta o no se entiende, lanza `OutsideError`. */
+  read(ref: string): Promise<Foreign | null>;
 }
 
 /** Un recorrido guardado. */

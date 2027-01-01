@@ -4,7 +4,7 @@ import { checkGroup, type Group } from '../domain/group.ts';
 import { diff, revert, same } from '../domain/patch.ts';
 import { rule, RuleError } from '../domain/rule.ts';
 import * as c from './contract.ts';
-import { BLANK, expenseContent, groupContent } from './groups.ts';
+import { BLANK, expenseContent, flip, groupContent } from './groups.ts';
 import type { Change, ExpenseRecord } from './ports.ts';
 import { ShapeError } from './shape.ts';
 import { isGuest } from './story.ts';
@@ -41,7 +41,18 @@ export const MAX_WORK = 10_000_000;
 function history(file: Backup, group: Group): Change[] {
   const all = new Map(file.expenses.map((e) => [e.id, e])), now = new Map<string | null, object>([[null, groupContent(group)], ...file.expenses.map((e) => [e.id, expenseContent(e)] as const)]), out: Change[] = [], seen = new Set<string | number>(); let work = 0;
   const valid = (of: string | null, state: object) => { if (of === null) checkGroup(c.group.parse({ ...group, ...state }, '')); else if (!same(state, BLANK)) c.expense.parse({ ...all.get(of), ...state }, ''); };
+  /** Varios gastos que entraron o salieron a la vez. O cuadra con todos, o no vale. */
+  function rewind(x: Change, ids: readonly string[]): Change | null {
+    const [head, ...rest] = x.edits, people = now.get(null), deleted = head?.after, list = [...new Set(ids)].map((id) => [id, now.get(id) as { deleted?: unknown } | undefined] as const);
+    if (x.expense !== null || !people || head?.path.join() !== 'deleted' || typeof deleted !== 'boolean' || (deleted && !x.undoes) || list.some(([, e]) => e?.deleted !== deleted)) return null;
+    try {
+      const { state: before, clashes } = revert(people, rest); valid(null, before); if (clashes.length) return null;
+      now.set(null, before); for (const [id, e] of list) now.set(id, x.undoes ? { ...e, deleted: !deleted } : BLANK);
+      return { ...nameless(x), batch: list.map(([id]) => id), edits: [flip(deleted), ...diff(before, people)] };
+    } catch (e) { if (e instanceof RuleError || e instanceof ShapeError) return null; throw e; }
+  }
   for (const x of [...file.changes].sort((a, b) => b.seq - a.seq)) {
+    if (x.batch) { if ((work += x.batch.length * 100) > MAX_WORK) break; const y = seen.has(x.id) || seen.has(x.seq) ? null : rewind(x, x.batch); if (y) { out.push(y); seen.add(x.id).add(x.seq); } else for (const id of [null, ...x.batch]) now.delete(id); continue; }
     const state = now.get(x.expense); if (!state || seen.has(x.id) || seen.has(x.seq)) { now.delete(x.expense); continue; }
     if ((work += JSON.stringify(state).length) > MAX_WORK) break;
     try {

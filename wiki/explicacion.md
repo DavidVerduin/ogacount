@@ -10,6 +10,19 @@ Aplicación propia para compartir gastos, al estilo de Tricount, con el reparto 
 1. «Crear un grupo» en el inicio: nombre, moneda y quiénes sois.
 2. «Copiar invitación» o «Compartir»: el mensaje lleva el enlace y la contraseña.
 
+## Traer un grupo de Tricount
+En «Crear un grupo», pulsa «Traer de Tricount» y pega el enlace que da Tricount al compartir el grupo. Hace falta una cuenta.
+
+1. Ves cuántos gastos hay y cómo quedarían los saldos. Compáralos con los de Tricount: tienen que ser los mismos.
+2. Dices quién eres y aceptas. Hasta entonces no se guarda nada.
+
+- **Cada uno queda con lo que tenía,** al céntimo. Lo repartido por partes sigue por partes: si corriges un importe, se vuelve a repartir solo.
+- **Si allí se sigue apuntando,** «Buscar gastos nuevos», en los ajustes del grupo, trae solo lo que falta. Lo que ya estaba no se duplica, y lo que borraste aquí no vuelve.
+- **Se deshace de una vez** desde el historial.
+- **En Tricount no cambia nada:** solo se lee. Las fotos de los gastos no se traen.
+
+Tricount no ofrece esto de forma oficial, así que puede dejar de funcionar. Lo que ya hayas traído no se pierde.
+
 ## Apuntar un gasto
 Importe, nombre y «Guardar». Ya viene puesto que pagas tú, hoy y entre todos; cualquiera de las tres cosas se cambia con un toque.
 

@@ -9,6 +9,8 @@ export const routes: Routes = [
   { path: 'admin', title: 'Administración · Ogacount', canActivate: [adminGuard], loadComponent: () => import('./pages/admin.page').then((m) => m.AdminPage) },
   { path: 'ajustes', title: 'Ajustes · Ogacount', loadComponent: () => import('./pages/settings.page').then((m) => m.SettingsPage) },
   { path: 'nuevo', title: 'Grupo nuevo · Ogacount', canActivate: [userGuard], loadComponent: () => import('./pages/new-group.page').then((m) => m.NewGroupPage) },
+  { path: 'nuevo/tricount', title: 'Traer de Tricount · Ogacount', canActivate: [userGuard], loadComponent: () => import('./pages/tricount.page').then((m) => m.TricountPage) },
+  { path: 'g/:group/tricount', title: 'Traer de Tricount · Ogacount', canActivate: [userGuard, insideGuard], loadComponent: () => import('./pages/tricount.page').then((m) => m.TricountPage) },
   { path: 'g/:group/ajustes', title: 'Ajustes del grupo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/group-settings.page').then((m) => m.GroupSettingsPage) },
   { path: 'g/:group/ticket/:expense', title: 'Ticket · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/ticket.page').then((m) => m.TicketPage) },
   { path: 'g/:group/gasto/nuevo', title: 'Gasto nuevo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/expense.page').then((m) => m.ExpensePage) },
