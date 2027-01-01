@@ -164,17 +164,17 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     }),
     /** Lo pendiente con cada persona con quien comparto más de un grupo. A los demás se les reconoce por su cuenta: dos que se llaman igual pueden no ser la misma persona. */
     people: (v: Viewer | null) => store.atomic(async (tx) => {
-      const met = new Map<string, { name: string; groups: { id: string; name: string; currency: 'EUR'; amount: number }[] }>();
+      const met = new Map<string, { called: string; id: string; name: string; currency: 'EUR'; amount: number }[]>(), abc = new Intl.Collator('es').compare;
       for (const { group, member: me } of v ? (await tx.grantsOf(v.subject)).filter((g) => g.open && g.member) : []) {
         const g = found(await tx.group(group), NOT_IN); if ((await tx.gate(group))?.deletedAt != null) continue;
         const due = settle(await balancesOf(tx, g));
         for (const { subject, member, open } of await tx.grantsIn(group)) {
-          const name = open && subject.startsWith('u:') && member !== me ? g.members.find((m) => m.id === member)?.name : undefined; if (!name) continue;
-          const amount = due.reduce((a, t) => a + (t.from === member && t.to === me ? t.amount : t.from === me && t.to === member ? -t.amount : 0), 0), known = met.get(subject) ?? { name, groups: [] };
-          known.groups.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', amount }); met.set(subject, known);
+          const called = open && subject.startsWith('u:') && member !== me ? g.members.find((m) => m.id === member)?.name : undefined; if (!called) continue;
+          const amount = due.reduce((a, t) => a + (t.from === member && t.to === me ? t.amount : t.from === me && t.to === member ? -t.amount : 0), 0);
+          met.set(subject, [...(met.get(subject) ?? []), { called, id: g.id, name: g.name, currency: g.currency as 'EUR', amount }]);
         }
       }
-      return { people: [...met.values()].filter((p) => p.groups.length > 1) };
+      return { people: [...met.values()].filter((l) => l.length > 1).map((l) => { l.sort((a, b) => abc(a.name, b.name)); return { name: l[0]!.called, groups: l.map(({ called: _, ...g }) => g) }; }).sort((a, b) => abc(a.name, b.name)) };
     }),
     /** Entrar con la contraseña. Si es alguien nuevo, `token` es la llave de su sesión. */
     async enter(origin: string, v: Viewer | null, group: string, password: string): Promise<{ token: string | null; lobby: Lobby }> {

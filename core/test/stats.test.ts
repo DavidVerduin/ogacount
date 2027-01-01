@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fc from 'fast-check';
 import { accessService } from '../application/access.ts';
+import { command } from '../application/contract.ts';
 import { toCsv } from '../application/csv.ts';
 import { groupService } from '../application/groups.ts';
 import type { Vault } from '../application/ports.ts';
@@ -50,7 +51,7 @@ test('la categoría se guarda solo si se elige, sale en el historial, se deshace
   assert.equal((await t.run({ type: 'expense.edit', expense: 'cena', changes: { category: 'fun' } })).change, null, 'elegir la misma no es un cambio'); const row = async () => { const { group, expenses } = await t.app.read(GROUP); return toCsv(group, expenses).split('\r\n')[1]!; }; assert.match(await row(), /;Ocio;$/);
   assert.deepEqual(await said(await t.run({ type: 'change.undo', change: r.change!.id })), ['Categoría: la que sugiere el nombre']); assert.ok(!('category' in (await t.expense()))); assert.match(await row(), /;Bares y restaurantes;$/);
   await t.run({ type: 'expense.create', expense: { id: 'x', title: 'Cosas', date: '2026-12-28', category: 'health', payers: [{ member: 'ana', amount: null }], items: [{ id: 'x1', name: '', amount: 100 }] } }); assert.equal((await t.expense('x')).category, 'health'); await t.run({ type: 'expense.edit', expense: 'x', changes: { category: null } }); assert.equal((await t.expense('x')).category ?? null, null);
-  await assert.rejects(async () => t.run({ type: 'expense.edit', expense: 'x', changes: { category: 'nada' as never } }).then(() => { throw new Error('ha entrado'); }), (e) => !/ha entrado/.test(String(e)));
+  assert.throws(() => command.parse({ id: 'c', type: 'expense.edit', expense: 'x', changes: { category: 'nada' } }, ''), /category/);
 });
 
 /** Ana y Luis, con cuenta, comparten dos grupos. En el segundo hay otro Luis que no es el mismo. */
