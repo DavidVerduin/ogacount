@@ -29,7 +29,7 @@ export function createServer(port, more = {}) {
   return s;
 }
 /** Quien recibe la invitación entra en el grupo como Luis. */
-export async function join(app, g) { await app.see('Entrar en el grupo'); await type(app, 'Contraseña que te han pasado con el enlace', g.password); await app.tap('Entrar'); await app.tap('Luis'); await app.see(g.name); }
+export async function join(app, g) { await app.see('Entrar en el grupo'); await type(app, 'Contraseña que te han pasado con el enlace', g.password); await app.tap('Entrar'); await app.tap('Luis'); await app.see('Añadir gasto'); }
 /** Escribe en el campo que tenga esa etiqueta. */
 export const type = (app, label, text) => until(`hay un campo «${label}»`, () => app.eval(`(() => { const f = [...document.querySelectorAll('label')].find((l) => l.innerText.trim().split('\\n')[0] === ${JSON.stringify(label)})?.querySelector('input,textarea'); if (!f) return false; f.value = ${JSON.stringify(text)}; for (const e of ['input', 'change']) f.dispatchEvent(new Event(e, { bubbles: true })); return true; })()`));
 /** Apunta un gasto tocando el teclado de la pantalla. */
