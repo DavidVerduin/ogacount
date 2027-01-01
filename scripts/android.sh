@@ -12,11 +12,11 @@ common=(-u "$(id -u):$(id -g)" -e HOME=/cache -e GRADLE_USER_HOME=/cache/gradle 
 case "${1:?comando}" in
   movil)
     docker rm -f "$box" >/dev/null 2>&1 || true
-    docker run -d --init --name "$box" --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" --memory 4g --cpus 3 "${common[@]}" "$img" sleep infinity >/dev/null
+    docker run -d --init --oom-score-adj 1000 --name "$box" --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" --memory 4g --cpus 3 "${common[@]}" "$img" sleep infinity >/dev/null
     docker exec "$box" android/pruebas/emulador.sh ;;
   parar) docker rm -f "$box" >/dev/null ;;
   scripts/apk.sh) # aparte y con el móvil en pausa: compilar y emular a la vez pide más memoria de la que suele haber
     on=$(docker ps -q -f "name=^$box\$"); [ -z "$on" ] || { docker pause "$box" >/dev/null; trap 'docker unpause "$box" >/dev/null' EXIT; }
-    docker run --rm --init --memory 3g "${common[@]}" "$img" "$@" ;;
-  *) if [ -n "$(docker ps -q -f "name=^$box\$")" ]; then exec docker exec "$box" timeout -k 5 "${LIMITE:-1800}" "$@"; else exec docker run --rm --init --memory 4g "${common[@]}" "$img" "$@"; fi ;;
+    docker run --rm --init --oom-score-adj 1000 --memory 3g "${common[@]}" "$img" "$@" ;;
+  *) if [ -n "$(docker ps -q -f "name=^$box\$")" ]; then exec docker exec "$box" timeout -k 5 "${LIMITE:-1800}" "$@"; else exec docker run --rm --init --oom-score-adj 1000 --memory 4g "${common[@]}" "$img" "$@"; fi ;;
 esac

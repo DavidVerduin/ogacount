@@ -112,7 +112,7 @@ Cada punto tiene un test o una cifra, para que no se quede en buenas intenciones
 | Apuntarse a una línea: un toque | Un test cuenta los toques |
 | Quien recibe un enlace llega a su ticket en tres pasos: contraseña, quién eres, tocar | Test de extremo a extremo |
 | Nada importante se pierde: borrador, «Deshacer» y ningún «¿Seguro?» si se puede deshacer | Tests de recarga y de deshacer |
-| Se entiende sin manual: ayuda breve la primera vez, que se puede saltar | Prueba con personas en T11 |
+| Se entiende sin manual: tutorial breve en cada pantalla, que se puede saltar | Prueba con personas en T11 |
 
 ### Temas
 Los de Ogaspendio: Menta, Coral, Lavanda, Noche, Bosque y Ciruela, más «Automático», que sigue al sistema. Con cuenta se guardan en ella; sin cuenta, en el dispositivo. Los tests comprueban el contraste AA de todos.

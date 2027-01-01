@@ -16,6 +16,7 @@ import { draftOf, readDraft, writeDraft, type Draft } from '../core/draft';
 import { Here } from '../core/here';
 import { IDLE, Usage, type Track } from '../core/usage';
 import { today } from '../core/when';
+import { Tour } from '../tour/tour';
 import { Archived } from '../ui/archived';
 import { Icon } from '../ui/icon';
 import { Keypad } from '../ui/keypad';
@@ -36,7 +37,7 @@ const key = (l: readonly object[]) => JSON.stringify(l.map((x) => JSON.stringify
       <output class="amount num" [class.empty]="!d.amount" aria-live="polite" aria-label="Importe"><span>{{ d.amount || '0' }}</span>@if (op()) { <small>= {{ total() === null ? 'no válido' : cash(total()!) }}</small> } @else { <small>{{ symbol() }}</small> }</output>
       <input #title class="input" [value]="d.title" (input)="set({ title: $any($event.target).value })" (change)="trip.field('title', !$any($event.target).value)" maxlength="80" placeholder="¿Qué has pagado?" aria-label="Nombre" autocomplete="off" enterkeyhint="done">
       <div class="opts"><button class="btn" type="button" (click)="trip.tap('payer'); paying.open()"><span class="sr">Quién ha pagado: </span><span class="ell">{{ payer() }}</span><ui-icon name="down"/></button><label><span class="sr">Fecha</span><input class="input" type="date" [value]="d.date" (change)="setDate($any($event.target))"></label></div>
-      @if (ticket()) { <a class="btn" [routerLink]="home()">Ver las {{ record().items.length }} líneas</a> } @else { <button class="btn split" type="button" (click)="trip.tap('shares'); sharing.open()"><span class="sr">Cómo se reparte: </span><span class="ell grow">{{ split() }}</span><b class="num">{{ mine() }}</b><ui-icon name="down"/></button>@if (!data.closed()) { <button class="btn ghost" type="button" (click)="toTicket()" [disabled]="busy()">Repartir por líneas</button> } }
+      @if (ticket()) { <a class="btn" [routerLink]="home()">Ver las {{ record().items.length }} líneas</a> } @else { <button class="btn split" type="button" (click)="trip.tap('shares'); sharing.open()"><span class="sr">Cómo se reparte: </span><span class="ell grow">{{ split() }}</span><b class="num">{{ mine() }}</b><ui-icon name="down"/></button>@if (!data.closed()) { <button class="btn ghost" type="button" data-tour="lineas" (click)="toTicket()" [disabled]="busy()">Repartir por líneas</button> } }
       @if (preview().length) { <p class="who small" aria-label="Cómo queda">@for (p of preview(); track p.name) { <span>{{ p.name }} <b class="num">{{ p.amount }}</b></span> }</p> }
       @if (!data.closed() || d.note) { <input class="input" [value]="d.note" (input)="set({ note: $any($event.target).value })" (change)="trip.field('note', !$any($event.target).value)" maxlength="500" placeholder="Añadir nota" aria-label="Nota" autocomplete="off" enterkeyhint="done"> }
       @if (tried() && problem()) { <p class="error" role="alert">{{ problem() }}</p> }
@@ -49,11 +50,11 @@ const key = (l: readonly object[]) => JSON.stringify(l.map((x) => JSON.stringify
     @media(min-width:960px){main{max-width:480px}}`,
 })
 export class ExpensePage implements OnInit {
-  readonly data = inject(Data); private readonly router = inject(Router); private readonly here = inject(Here); private readonly usage = inject(Usage); trip: Track<'expense'> = IDLE;
+  readonly data = inject(Data); private readonly router = inject(Router); private readonly here = inject(Here); private readonly usage = inject(Usage); private readonly tour = inject(Tour); private readonly ref = inject(DestroyRef); trip: Track<'expense'> = IDLE;
   readonly group = input.required<string>(); readonly expense = input<string>(); /** Gasto que se duplica. */ readonly copia = input<string>();
   private readonly titleBox = viewChild<ElementRef<HTMLInputElement>>('title'); private readonly mismatch = viewChild<Sheet>('mismatch');
   readonly draft = signal<Draft | null>(null); readonly old = signal<ExpenseRecord | null>(null); readonly restored = signal(false); readonly tried = signal(false); readonly busy = signal(false);
-  private start!: Draft; private readonly id = newId(); private readonly item = newId(); /** La primera cifra sustituye al importe que había, como en una calculadora. */ private fresh = false; private done = false;
+  private start!: Draft; private readonly id = newId(); private readonly item = newId(); /** La primera cifra sustituye al importe que había, como en una calculadora. */ private fresh = false; private done = false; /** Lo que había antes de practicar en el tutorial. */ private before: Draft | null = null;
 
   readonly me = computed(() => this.here.lobby()?.me ?? null); readonly currency = computed(() => this.data.group()!.currency);
   readonly cash = (c: number) => money(c, this.currency()); readonly symbol = computed(() => this.cash(0).replace(/[\d.,\s\u202f]/g, ''));
@@ -82,7 +83,9 @@ export class ExpensePage implements OnInit {
     if (d.payers.some((p) => readAmount(p.amount) === null)) return 'Revisa lo que ha pagado cada uno'; if (!d.shares.length && !this.ticket()) return 'Elige entre quién se reparte';
     try { checkExpense(this.record(), new Set(this.data.group()!.members.map((m) => m.id)), this.currency()); return ''; } catch (e) { if (e instanceof RuleError) return e.message; throw e; }
   });
-  constructor() { effect(() => { const d = this.draft(); if (d) untracked(() => this.keep(d)); }); inject(DestroyRef).onDestroy(() => this.trip.end('cancelled')); }
+  constructor() { effect(() => { const d = this.draft(); if (d) untracked(() => this.keep(d)); }); this.ref.onDestroy(() => this.trip.end('cancelled'));
+    effect(() => { const on = this.tour.id() === 'gasto'; untracked(() => { if (on) { this.before = this.draft(); this.trip.drop(); this.trip = IDLE; } else if (this.before) { this.draft.set(this.before); this.before = null; this.measure(); } }); });
+  }
 
   ngOnInit() {
     const id = this.expense(), o = id ? this.data.expense(id) : undefined;
@@ -90,13 +93,14 @@ export class ExpensePage implements OnInit {
     if (o?.kind === 'transfer') { void this.router.navigate(['/g', this.group(), 'saldos'], { queryParams: { pago: id }, replaceUrl: true }); return; }
     this.old.set(o ?? null); const copy = this.copia() ? this.data.expense(this.copia()!) : undefined; this.start = o ? draftOf(o) : copy ? { ...draftOf(copy), date: today() } : this.blank();
     const saved = copy ? null : readDraft(this.group(), this.slot(), o?.seq ?? 0); this.restored.set(!!saved); this.fresh = !!(o || copy) && !saved; this.draft.set(saved ?? this.start);
-    if (!o && !copy) this.trip = this.usage.start('expense', () => 'abandoned');
+    if (!o && !copy) { this.measure(); this.tour.at('gasto', this.ref, () => !saved && !this.data.closed()); }
   }
+  private measure() { this.trip = this.usage.start('expense', () => 'abandoned'); }
   private blank(): Draft { const g = this.data.group()!; return { title: '', date: today(), note: '', amount: '', payers: [{ member: this.me() ?? g.members[0]!.id, amount: '' }], shares: everyone(weightsOf(g).map((w) => [w.member, w.weight] as const)) }; }
   private slot() { return this.expense() ?? 'nuevo'; }
   private changed(d: Draft) { return JSON.stringify(d) !== JSON.stringify(this.start); }
   /** Se guarda en el dispositivo a cada cambio: cerrar o recargar no pierde nada. */
-  private keep(d: Draft) { if (!this.done) writeDraft(this.group(), this.slot(), this.old()?.seq ?? 0, this.changed(d) ? d : null); }
+  private keep(d: Draft) { if (!this.done && !this.before) writeDraft(this.group(), this.slot(), this.old()?.seq ?? 0, this.changed(d) ? d : null); }
   set(x: Partial<Draft>) { this.draft.update((d) => ({ ...d!, ...x })); }
   reset() { this.start = this.old() ? this.start : this.blank(); this.draft.set(this.start); this.restored.set(false); this.tried.set(false); this.fresh = !!this.old(); }
   setDate(box: HTMLInputElement) { this.trip.field('date', !box.value); if (box.value) this.set({ date: box.value }); else box.value = this.draft()!.date; }
