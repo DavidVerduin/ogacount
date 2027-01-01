@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, Eleme
 import { Router, RouterLink } from '@angular/router';
 import { applyToExpense, applyToGroup, createExpense } from '@core/application/apply';
 import type { ExpenseRecord } from '@core/application/ports';
+import { CATEGORIES, CATEGORY_IDS, categorizer, type Category } from '@core/domain/category';
 import { evaluate, hasOperation, press, toExpr } from '@core/domain/calc';
 import { quoteText } from '@core/domain/exchange';
 import { breakdown, checkExpense, inGroup, isTicket, restate, totalOf } from '@core/domain/expense';
@@ -48,7 +49,8 @@ const key = (l: readonly object[]) => JSON.stringify(l.map((x) => JSON.stringify
         @if (!data.closed()) { <div class="opts">@if (!old() && !d.exchange) { <label data-tour="repite"><span class="sr">Cada cuánto se repite</span><select class="input" (change)="repeats($any($event.target).value)">@for (o of choices(); track o[0]) { <option [value]="o[0]" [selected]="o[0] === (d.every ?? '')">{{ o[1] }}</option> }</select></label> } @else if (source(); as r) { <a class="btn" [routerLink]="['/g', group(), 'repetido', r.id]"><ui-icon name="repeat"/><span class="ell"><span class="sr">Se repite </span>{{ everyOf(r) }}</span></a> }
           @if (d.every) { <p class="when small" role="status">{{ when() }}</p> } @else { <button class="btn ghost" type="button" data-tour="lineas" (click)="toTicket()" [disabled]="busy()">Repartir por líneas</button> }</div> } }
       @if (preview().length) { <p class="who small" aria-label="Cómo queda">@for (p of preview(); track p.name) { <span>{{ p.name }} <b class="num">{{ p.amount }}</b></span> }</p> }
-      @if (!data.closed() || d.note) { <input class="input" [value]="d.note" (input)="set({ note: $any($event.target).value })" (change)="trip.field('note', !$any($event.target).value)" maxlength="500" placeholder="Añadir nota" aria-label="Nota" autocomplete="off" enterkeyhint="done"> }
+      <div class="opts">@if (!data.closed() || d.note) { <input class="input" [value]="d.note" (input)="set({ note: $any($event.target).value })" (change)="trip.field('note', !$any($event.target).value)" maxlength="500" placeholder="Añadir nota" aria-label="Nota" autocomplete="off" enterkeyhint="done"> }
+        @if (!rule() && !d.every) { <label data-tour="categoria"><span class="sr">Categoría</span><select class="input" (change)="sort($any($event.target).value)">@if (!category()) { <option value="" selected disabled>Categoría</option> }@for (c of categories; track c[0]) { <option [value]="c[0]" [selected]="c[0] === category()">{{ c[1] }}</option> }</select></label> }</div>
       @if (tried() && problem()) { <p class="error" role="alert">{{ problem() }}</p> }
       @if (!data.closed()) { @if (!ticket()) { <ui-keypad (key)="press($event)" (enter)="save()"/> }<button class="btn primary save" [disabled]="busy()">{{ old() || rule() ? 'Guardar cambios' : 'Guardar' }}</button> }</fieldset>@if (rule(); as r) { <button class="btn ghost" type="button" (click)="pause(r)">{{ r.paused ? 'Reanudar' : 'Pausar' }}</button> }@if (old(); as o) { <a class="btn ghost" [routerLink]="['/g', group(), 'historial']" [queryParams]="{ gasto: o.id }">Ver historial</a> }</form></main>
     <ui-sheet #paying heading="¿Quién ha pagado?" (closed)="paid()"><ui-payers [members]="people()" [me]="me()" [total]="total() ?? 0" [currency]="currency()" [payers]="d.payers" (payersChange)="set({ payers: $event })" (done)="paying.close()"/></ui-sheet>
@@ -83,6 +85,7 @@ export class ExpensePage implements OnInit {
   readonly result = computed(() => breakdown(this.record())); /** Lo mismo, en la moneda del grupo. Sin saber el cambio no se puede decir. */ readonly settled = computed(() => { const e = this.record(); return !e.exchange ? this.result() : known(e.exchange) ? breakdown(inGroup(e)) : null; });
   readonly inHome = computed(() => { const x = this.draft()!.exchange, r = this.settled(); return x && r ? `${r.total ? `Son ${this.cashHome(r.total)} · ` : ''}${quoteText(x, this.home$())}` : ''; }); readonly portion = computed(() => this.result().items.get(this.record().items[0]?.id ?? '') ?? { shares: new Map<string, number>(), unassigned: 0 });
   readonly choices = computed(() => [...(this.rule() ? [] : [['', 'No se repite']]), ...EVERY.map((e) => [e, capital(everyName(e))])]);
+  readonly categories = CATEGORY_IDS.map((c) => [c, CATEGORIES[c]] as const); private readonly guess = computed(() => categorizer(this.data.expenses())); /** La elegida o la que sugiere el nombre. Sin nombre aún no hay ninguna. */ readonly category = computed(() => { const d = this.draft()!; return d.category ?? (d.title.trim() ? this.guess()({ title: d.title }) : null); });
   /** De dónde salió este gasto, si sigue repitiéndose. */ readonly source = computed(() => { const id = this.old()?.repeat; return this.data.group()!.repeats?.find((r) => r.id === id && r.next !== null); }); readonly everyOf = (r: Repeat) => capital(everyName(r.every));
   /** Lo que se va a enviar. Si se cambia algo a partir de otra de las veces que tocaba, la de antes sigue igual hasta ese día. */
   readonly plan = computed((): Extract<Order, { type: 'repeat.set' }> => {
@@ -130,13 +133,14 @@ export class ExpensePage implements OnInit {
     if (!o && !copy && !rule) { this.measure(); this.tour.at('gasto', this.ref, () => !saved && !this.data.closed()); }
   }
   private measure() { this.trip = this.usage.start('expense', () => 'abandoned'); }
-  private blank(): Draft { const g = this.data.group()!; return { title: '', date: today(), note: '', amount: '', payers: [{ member: this.me() ?? g.members[0]!.id, amount: '' }], shares: everyone(weightsOf(g).map((w) => [w.member, w.weight] as const)), every: EVERY.find((e) => e === this.repite()) ?? '', exchange: null, typed: false }; }
+  private blank(): Draft { const g = this.data.group()!; return { title: '', date: today(), note: '', amount: '', payers: [{ member: this.me() ?? g.members[0]!.id, amount: '' }], shares: everyone(weightsOf(g).map((w) => [w.member, w.weight] as const)), every: EVERY.find((e) => e === this.repite()) ?? '', exchange: null, typed: false, category: null }; }
   private slot() { return this.repeat() ?? this.expense() ?? 'nuevo'; }
   private changed(d: Draft) { return JSON.stringify(d) !== JSON.stringify(this.start); }
   /** Se guarda en el dispositivo a cada cambio: cerrar o recargar no pierde nada. */
   private keep(d: Draft) { if (!this.done && !this.before) writeDraft(this.group(), this.slot(), this.old()?.seq ?? 0, this.changed(d) ? d : null); }
   set(x: Partial<Draft>) { this.draft.update((d) => ({ ...d!, ...x })); }
   reset() { this.start = this.old() || this.rule() ? this.start : this.blank(); this.draft.set(this.start); this.restored.set(false); this.tried.set(false); this.fresh = !!(this.old() || this.rule()); }
+  sort(category: Category) { this.trip.tap('category'); this.set({ category }); }
   repeats(every: Every | '') { this.trip.tap('repeat'); this.set({ every }); }
   money() { this.trip.tap('currency'); this.coinage()!.open(); }
   /** Otra moneda. Los números se quedan como están; el cambio se busca. */
@@ -148,11 +152,11 @@ export class ExpensePage implements OnInit {
     const l = this.draft()!.payers.map((p) => ({ member: p.member, amount: readAmount(p.amount, this.decimals()) || null })), given = l.filter((p) => p.amount);
     return given.length > 1 || (given[0] && given[0].amount !== this.total()) ? given : [{ member: (given[0] ?? l[0]!).member, amount: null }];
   }
-  private creation(): Extract<Order, { type: 'expense.create' }> { const d = this.draft()!; return { type: 'expense.create', expense: { id: this.id, title: d.title.trim(), date: d.date, note: d.note.trim(), payers: this.payers(), items: [{ id: this.item, name: '', amount: this.total() ?? 0, shares: d.shares }], ...this.exchange() } }; }
+  private creation(): Extract<Order, { type: 'expense.create' }> { const d = this.draft()!; return { type: 'expense.create', expense: { id: this.id, title: d.title.trim(), date: d.date, note: d.note.trim(), payers: this.payers(), items: [{ id: this.item, name: '', amount: this.total() ?? 0, shares: d.shares }], ...this.exchange(), ...(d.category ? { category: d.category } : {}) } }; }
   private exchange() { const exchange = this.draft()!.exchange; return exchange ? { exchange } : {}; }
   /** Solo lo que ha cambiado: así no se pisa lo que otro haya tocado a la vez. */
   private edit(o: ExpenseRecord): Extract<Order, { type: 'expense.edit' }> {
-    const d = this.draft()!, c: Changes = {}, payers = this.payers(), was = this.base()!, i = was.items[0]; if (was !== o) c.exchange = d.exchange ?? null; if (d.title.trim() !== o.title) c.title = d.title.trim(); if (d.date !== o.date) c.date = d.date; if (d.note.trim() !== o.note) c.note = d.note.trim();
+    const d = this.draft()!, c: Changes = {}, payers = this.payers(), was = this.base()!, i = was.items[0]; if (was !== o) c.exchange = d.exchange ?? null; if (d.title.trim() !== o.title) c.title = d.title.trim(); if (d.date !== o.date) c.date = d.date; if (d.note.trim() !== o.note) c.note = d.note.trim(); if ((d.category ?? null) !== (o.category ?? null)) c.category = d.category ?? null;
     if (key(payers) !== key(was.payers)) c.payers = payers;
     if (!this.ticket() && i) { const amount = this.total() ?? 0, x = { ...(amount !== i.amount ? { amount } : {}), ...(key(d.shares) !== key(i.shares) ? { shares: d.shares } : {}) }; if (Object.keys(x).length) c.items = [{ id: i.id, ...x }]; }
     return { type: 'expense.edit', expense: o.id, changes: c };

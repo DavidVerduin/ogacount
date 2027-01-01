@@ -45,6 +45,16 @@ Toca el símbolo que hay junto al importe y elige en qué moneda se pagó. Escri
 
 Los pagos entre vosotros y lo que se repite van siempre en la moneda del grupo.
 
+## En qué se va
+El botón de al lado del buscador enseña en qué se va el dinero: por categorías, por meses y por personas. Toca una categoría y salen sus gastos.
+
+- **La categoría se pone sola** por el nombre: «Cena» va a bares y restaurantes, y «Taxi», a transporte. Si no acierta, cámbiala en el gasto; los que se llamen igual la seguirán.
+- **Todo o solo lo tuyo:** elige un mes o una persona y todo lo demás cambia con ello.
+- Los pagos entre vosotros no cuentan, y lo que se devuelve resta.
+
+## Con cada persona
+Si compartes varios grupos con alguien, en «Mis grupos» ves lo que queda entre vosotros sumándolos todos, y de qué grupo viene cada parte. Solo se junta a quien ha entrado con su cuenta: dos personas pueden llamarse igual.
+
 ## Lo que se repite
 El alquiler, internet, el gimnasio… Al apuntar el gasto, cambia «No se repite» por cada semana, cada mes o cada año, y guarda. A partir de ahí se apunta solo.
 

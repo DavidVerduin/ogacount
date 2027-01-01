@@ -19,6 +19,7 @@ export const routes: Routes = [
   { path: 'g/:group/repetido/:repeat', title: 'Lo que se repite · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/expense.page').then((m) => m.ExpensePage) },
   { path: 'g/:group/saldos', title: 'Saldos · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/balances.page').then((m) => m.BalancesPage) },
   { path: 'g/:group/saldos/:member', title: 'Saldo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/why.page').then((m) => m.WhyPage) },
+  { path: 'g/:group/estadisticas', title: 'En qué se va · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/stats.page').then((m) => m.StatsPage) },
   { path: 'g/:group/historial', title: 'Historial · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/history.page').then((m) => m.HistoryPage) },
   { path: 'g/:group', title: 'Grupo · Ogacount', loadComponent: () => import('./pages/group.page').then((m) => m.GroupPage) },
   { path: '**', redirectTo: '' },
