@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import type { NavigationError } from '@angular/router';
+import { native } from './native';
 import { Toast } from './toast';
 
 const KEY = 'ogacount.recarga', AGAIN = 10_000;
@@ -13,6 +14,6 @@ export async function lost(e: NavigationError) {
   if (!(e.error instanceof TypeError) || !/module/i.test(e.error.message)) return console.error(e.error);
   const toast = inject(Toast), recent = Date.now() - Number(sessionStorage.getItem(KEY)) < AGAIN;
   // Sin servidor, recargar dejaría la página de error del navegador en lugar de lo que ya se ve.
-  if (recent || !(await fetch('api/v1/health').then((r) => r.ok, () => false))) return toast.show('No se ha podido abrir. Comprueba la conexión y vuelve a intentarlo.', true);
+  if (recent || native || !(await fetch('api/v1/health').then((r) => r.ok, () => false))) return toast.show('No se ha podido abrir. Comprueba la conexión y vuelve a intentarlo.', true);
   sessionStorage.setItem(KEY, String(Date.now())); location.assign(e.url);
 }

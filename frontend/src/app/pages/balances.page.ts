@@ -8,7 +8,7 @@ import { newId, type Order } from '../core/api';
 import { Data } from '../core/data';
 import { missing } from '../core/describe';
 import { Here } from '../core/here';
-import { copy, share } from '../core/share';
+import { canShare, copy, share } from '../core/share';
 import { Toast } from '../core/toast';
 import { IDLE, Usage, type Track } from '../core/usage';
 import { Archived } from '../ui/archived';
@@ -34,7 +34,7 @@ export class BalancesPage implements OnInit {
   private readonly usage = inject(Usage); trip: Track<'settle'> = IDLE; private paid = false;
   readonly data = inject(Data); private readonly here = inject(Here); private readonly toast = inject(Toast); private readonly router = inject(Router);
   readonly group = input.required<string>(); /** Pago que se quiere modificar. */ readonly pago = input<string>(); private readonly sheet = viewChild<Sheet>('sheet');
-  readonly form = signal<Partial<Payment> | null>(null); readonly editing = signal<ExpenseRecord | null>(null); readonly busy = signal(false); readonly canShare = typeof navigator.share === 'function';
+  readonly form = signal<Partial<Payment> | null>(null); readonly editing = signal<ExpenseRecord | null>(null); readonly busy = signal(false); readonly canShare = canShare;
   readonly me = computed(() => this.here.lobby()?.me ?? null); private readonly cash = (c: number) => money(c, this.data.group()!.currency); private readonly name = (id: string) => this.data.members().get(id)?.name ?? 'Alguien';
   private readonly balance = computed(() => balances(this.data.expenses(), this.data.group()!.members.map((m) => m.id)));
   /** Quien ya no participa sigue saliendo mientras tenga algo pendiente. */

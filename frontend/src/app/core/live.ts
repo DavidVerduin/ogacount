@@ -6,6 +6,7 @@ import { money } from '@core/domain/money';
 import { ApiError } from './api';
 import { Data } from './data';
 import { Here } from './here';
+import { stream } from './stream';
 import { Toast } from './toast';
 
 /** El servidor dice algo cada 25 s como mucho: con más silencio, la conexión está muerta aunque no lo parezca. */
@@ -22,7 +23,7 @@ export class Live {
     const [, group, expense] = /^\/g\/([^/?#]+)(?:\/(?:ticket|gasto)\/([^/?#]+))?/.exec(this.url()) ?? [];
     return group && this.me() && this.here.lobby()?.id === group && this.data.group()?.id === group ? `${group}|${expense && expense !== 'nuevo' ? expense : ''}|${this.me()}` : '';
   });
-  private source?: EventSource | undefined; private timer = 0; private tries = 0; private known = { group: '', expenses: new Map<string, ExpenseRecord>() };
+  private source?: { close(): void } | undefined; private timer = 0; private tries = 0; private known = { group: '', expenses: new Map<string, ExpenseRecord>() };
 
   constructor() {
     this.router.events.subscribe((e) => { if (e instanceof NavigationEnd) this.url.set(e.urlAfterRedirects); });
@@ -35,12 +36,11 @@ export class Live {
   /** Al conectar, lo primero que llega es por dónde va el grupo: así se recupera lo que pasó mientras tanto. En segundo plano no se mira. */
   private connect() {
     this.stop(); const [group, expense] = this.target().split('|'); if (!group || document.hidden) return;
-    const s = (this.source = new EventSource(`/api/v1/groups/${group}/live${expense ? `?expense=${expense}` : ''}`)), listen = () => { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.retry(), SILENCE); };
-    s.onerror = () => this.retry(); listen();
-    s.onmessage = (m) => {
-      const e = JSON.parse(m.data) as LiveEvent; this.tries = 0; listen();
+    const listen = () => { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.retry(), SILENCE); }; listen();
+    const s = (this.source = stream(`/groups/${group}/live${expense ? `?expense=${expense}` : ''}`, { cut: () => this.retry(), data: (text) => {
+      const e = JSON.parse(text) as LiveEvent; this.tries = 0; listen();
       if (e.type === 'watching') this.watching.set(e.members); else if (e.type === 'changed') this.data.catchUp(group, e.seq).catch(() => this.source === s && this.retry());
-    };
+    } }));
   }
   /** Se ha cortado. Lo nuevo se pide por la vía normal, y así también funciona donde los avisos no llegan. Después, vuelve a conectarse. */
   private retry() {

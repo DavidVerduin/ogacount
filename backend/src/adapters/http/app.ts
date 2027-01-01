@@ -12,7 +12,7 @@ import type { UsageControl } from '../../../../core/application/usage.ts';
 import { RuleError } from '../../../../core/domain/rule.ts';
 import type { Config } from '../../config.ts';
 import { isFull } from '../sqlite/db.ts';
-import { systemClock } from '../system/system.ts';
+import { randomIds, systemClock } from '../system/system.ts';
 import { fail } from './errors.ts';
 import { openapi } from './openapi.ts';
 import { mount, routes } from './routes.ts';
@@ -58,7 +58,7 @@ export function createApp({ config, groups, foreign, live, access, usage, health
     if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req)) fail(403, 'Origen no permitido');
     next();
   });
-  const api = express.Router(), table = routes({ groups, foreign, live, access, usage, version: VERSION, healthy, describe: () => openapi(table, VERSION) });
+  const api = express.Router(), table = routes({ groups, foreign, live, access, usage, version: VERSION, apk: config.apkCode, run: randomIds.next(), healthy, describe: () => openapi(table, VERSION) });
   // Un fichero grande solo se lee si lo envía alguien con cuenta.
   for (const r of table.filter((x) => x.upload)) app.post(`/api/v1${r.path}`, async (req, _res, next) => { access.startImport(await access.viewer(tokenOf(req, remote))); next(); }, express.json({ limit: '20mb' }));
   app.use(express.json({ limit: '256kb' }));

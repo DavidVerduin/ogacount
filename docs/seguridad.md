@@ -37,6 +37,9 @@ El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las ru
 | Probar contraseñas | 10 fallos por origen y 100 por cuenta o grupo cada 15 minutos. No se admiten las más usadas ni las que son el nombre | T04, T23 |
 | Falsificar la dirección para saltarse los límites | No se cree a nadie. Por el túnel vale solo la última, que es la que pone él | T23 |
 | Robar o falsificar la sesión | Llave al azar en una cookie que la página no puede leer, atada a la dirección y solo por HTTPS desde internet. En la base solo hay un resumen | T04, T23 |
+| Robar la sesión de la aplicación de Android | La llave va en una cabecera y la guarda la aplicación, que no entra en las copias de Google. El servidor solo la entrega a quien no es un navegador: una página, ni siquiera una nuestra, no puede pedirla para leerla | T28 |
+| Un enlace que lleve la aplicación a un servidor ajeno | Cambiar de servidor siempre se pregunta, con las dos direcciones a la vista. La llave nunca se envía a otro servidor, y sin cifrar solo se habla con direcciones de casa o de Tailscale | T28 |
+| Una actualización falsa de la aplicación | Android solo instala encima la que lleva la misma firma. La clave no está en el repositorio, y el CI se niega a publicar con otra | T28 |
 | Tomar el control con la cuenta de administración | La administración no se atiende por la entrada de internet, ni con la contraseña | T23 |
 | Saturar el servidor | Topes de peticiones por origen, de cambios por persona, de avisos abiertos, de contraseñas a la vez y de tiempo para enviar una petición | T23 |
 | Llenar el disco | La base no pasa de 1 GB y los registros se limitan | T23, T24 |
@@ -54,6 +57,7 @@ El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las ru
 ## Cómo se actualiza sin abrir la puerta
 - **Paquetes:** se cambian con `scripts/dev.sh <carpeta> npm install …`. El CI rechaza lo publicado hace menos de 7 días; si es un arreglo de seguridad que no puede esperar, se anota con su motivo en `URGENT`, en `scripts/deps.py`.
 - **Acciones del CI:** van fijadas al commit completo, con la versión al lado. Un test falla si se añade una por su nombre, que se puede cambiar por detrás.
+- **Aplicación de Android:** cada cambio en `main` la compila, la firma y la publica. Ese trabajo y el de la imagen son los únicos que pueden escribir en GitHub. Si se pierde la clave de firma, hay que desinstalar la aplicación para poner otra: conviene tener una copia fuera del servidor.
 - **Avisos:** GitHub avisa por correo si falla la revisión de cada noche o si aparece una vulnerabilidad en un paquete. También cuando apaga las tareas programadas, que es lo que hace tras 60 días sin cambios en el repositorio: hay que volver a encenderlas en la pestaña «Actions».
 - **Node 22** deja de recibir parches en abril de 2027: antes hay que pasar a la siguiente versión estable.
 

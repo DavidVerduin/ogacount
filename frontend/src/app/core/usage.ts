@@ -1,7 +1,7 @@
 import { effect, inject, Injectable, untracked } from '@angular/core';
 import { recorder, THEME_IDS, type Control, type Input, type Journey, type Outcome, type Sequel, type Trip, type UsageReport } from '@core/application/usage';
 import { usageQueue } from '@core/application/usage-queue';
-import { newId } from './api';
+import { newId, request } from './api';
 import { Look } from './look';
 import { Prefs } from './prefs';
 import { today } from './when';
@@ -66,8 +66,8 @@ export class Usage {
   }
   private input(): Input { const u = this.used, top = Math.max(u.touch, u.mouse, u.keyboard); return !top ? (coarse() ? 'touch' : 'mouse') : u.touch === top ? 'touch' : u.mouse === top ? 'mouse' : 'keyboard'; }
   private async send(r: UsageReport) {
-    const x = await fetch('/api/v1/usage', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(r), signal: AbortSignal.timeout(20_000) });
-    await x.text(); return x.ok || x.status === 400; // 400: no lo admitirá nunca, no tiene sentido insistir
+    const { status } = await request('POST', '/usage', r, { keepalive: true, limit: 20_000 });
+    return status < 300 || status === 400; // 400: no lo admitirá nunca, no tiene sentido insistir
   }
 }
 const coarse = () => matchMedia('(pointer: coarse)').matches;

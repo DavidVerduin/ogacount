@@ -196,6 +196,10 @@ T22 va la primera: ordena el resto según lo que se vea.
 |---|---|
 | T15 | Conectar otras aplicaciones: llaves, webhooks y tu parte de cada gasto en Ogaspendio |
 | T16 | Uso sin conexión |
+| T28 | Aplicación de Android: se abre sin conexión y sin https |
+| T29 | Tutorial en cada pantalla |
+| T30 | Retoque visual, como en Ogaspendio |
+| T31 | Alertas de dependencias de Stryker |
 | T17 | Gastos recurrentes |
 | T18 | Varias monedas |
 | T19 | Estadísticas y saldo entre grupos |

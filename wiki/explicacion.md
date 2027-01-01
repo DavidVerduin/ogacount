@@ -57,6 +57,8 @@ Con la aplicación abierta puedes seguir apuntando gastos, tocando líneas y mir
 - **Si algo ya no se puede guardar,** por ejemplo porque alguien ha borrado esa línea, la nube se pone roja y te dice por qué. Puedes corregirlo, volver a enviarlo o descartarlo.
 - **Necesitan conexión:** entrar en un grupo por primera vez, crearlo, cambiar sus ajustes y ver el historial.
 
+Para abrirla desde cero sin conexión hace falta la aplicación de Android: está en la página «Instalar».
+
 ## Saldos y pagos
 Arriba, en el grupo, está lo que debes o te deben. Al tocarlo se abre «Saldos».
 
@@ -100,6 +102,8 @@ Para saber qué mejorar, la aplicación cuenta qué botones se tocan, cuánto se
 1. Abre el enlace que te han pasado y escribe la contraseña: cuatro palabras, sin preocuparte de mayúsculas, tildes o guiones.
 2. Di quién eres en la lista, o añádete.
 3. Ya está. El dispositivo lo recuerda.
+
+En la aplicación de Android, comparte con ella el mensaje de la invitación, o pégalo en «Tengo un enlace».
 
 Con una cuenta tienes todos tus grupos en todos tus dispositivos. Puedes crearla después desde un grupo y sigues siendo la misma persona.
 

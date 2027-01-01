@@ -17,7 +17,8 @@ finish() { # espera al grupo y enseña solo lo que falla
 }
 start scripts python3 -m unittest discover -s scripts/test
 start deps python3 scripts/deps.py
-start shellcheck docker run --rm -v "$PWD/scripts:/mnt:ro" koalaman/shellcheck:stable check.sh dev.sh e2e.sh instalar-wiki.sh pr.sh restaurar.sh smoke.sh
+# shellcheck disable=SC2016 # lo despliega el sh de dentro
+start shellcheck sh -c 'git ls-files -co --exclude-standard "*.sh" | xargs docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:stable'
 start core scripts/dev.sh core sh -c 'npm run lint && npm test'
 start backend scripts/dev.sh backend sh -c 'npm run lint && npm test'
 start web scripts/dev.sh frontend sh -c 'npm run lint && npm run build'

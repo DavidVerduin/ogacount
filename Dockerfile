@@ -26,6 +26,9 @@ COPY core/domain /app/core/domain
 COPY core/application /app/core/application
 COPY --from=web /repo/frontend/dist/frontend/browser /app/web
 RUN mkdir -p /data /copias && chown node:node /data /copias
+# Número de la última APK publicada, para avisar en el móvil de que hay una nueva
+ARG APK_CODE=0
+ENV APK_CODE=$APK_CODE
 USER node
 VOLUME ["/data"]
 EXPOSE 4500

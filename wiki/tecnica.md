@@ -58,13 +58,24 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Los grupos abiertos** se guardan en IndexedDB, y la cola en el almacén local, que escribe en el momento. Los dos se borran al cerrar la sesión.
 - **Las pruebas** simulan cortes al enviar y al responder, cierres y dos personas a la vez: cada orden acaba guardada una sola vez o apartada con su motivo.
 
+## Aplicación de Android
+La misma interfaz, construida una vez, va dentro de la aplicación con Capacitor. Así se abre sin conexión aunque el servidor no tenga https. Lo propio de Android son seis complementos pequeños en `android/app/src/main/kotlin`, y en el navegador no se usan.
+
+- **Dirección:** la escribe cada persona o llega con el enlace. Sin cifrar, solo se admiten direcciones de casa o de Tailscale (`core/application/address.ts`).
+- **Peticiones y avisos en vivo** salen por la parte nativa. El servidor no abre nada a otros orígenes.
+- **Sesión:** una llave en `Authorization: Bearer`, también para quien entra sin cuenta. Para recibirla, la aplicación envía `X-Ogacount-App` y el servidor contesta con `X-Ogacount-Key`, nunca a un navegador.
+- **Lo que no se puede perder** (lo apuntado sin enviar, la llave y los borradores) lo escribe la parte nativa al momento. El almacén de la web tarda unos segundos en llegar al disco, y Android puede cerrar la aplicación antes.
+- **Otra dirección del mismo servidor:** `/version` da un número que cambia en cada arranque. Si dos direcciones dicen el mismo, son el mismo servidor y el enlace se abre sin más.
+- **Publicación:** el CI la prueba en un móvil emulado, la firma y la deja en «Releases» antes de publicar la imagen, que lleva su número. Con él avisa de que hay versión nueva.
+- **Compilarla y probarla aquí:** `scripts/android.sh scripts/apk.sh debug 1`, lo mismo con `2`, `scripts/android.sh movil` y `scripts/android.sh android/pruebas/correr.sh`. Las herramientas van en un contenedor.
+
 ## Quién puede entrar
 - Sin la contraseña no se obtiene ningún dato del grupo, ni siquiera si existe: el error es siempre el mismo. Un test lo comprueba en todas las rutas.
 - Diez intentos fallidos cada 15 minutos por origen, y cien por grupo. A quien ya había entrado no le afecta.
 - **Límites para todo:** peticiones, cambios, avisos abiertos e importaciones tienen un tope. Una mesa entera en la misma red no lo nota, y un test lo comprueba.
 - **Entrada aparte para internet:** por ella no se puede administrar, ni con la contraseña. Qué ataques se cubren y cuáles no está en la página «Seguridad».
 - Al cambiar la contraseña, quien creó el grupo puede obligar a todos a volver a entrar.
-- La sesión va en una cookie que la página no puede leer. En la base solo se guarda un resumen de ella.
+- La sesión va en una cookie que la página no puede leer; en la aplicación de Android, en una llave propia. En la base solo se guarda un resumen de ella.
 - Administrador: se crea en el primer arranque, con su contraseña en el fichero `admin-password` del volumen de datos.
 
 ## Medición de uso

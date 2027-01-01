@@ -1,8 +1,11 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
+import { appLink, linkIn } from '@core/application/address';
 import { Data } from '../core/data';
 import { Here } from '../core/here';
+import { native } from '../core/native';
 import { Session } from '../core/session';
 import { Toast } from '../core/toast';
 import { IDLE, Usage, type Track } from '../core/usage';
@@ -22,7 +25,7 @@ type Step = 'puerta' | 'quien' | 'dentro';
     @case ('puerta') { <main class="door"><img src="favicon.svg" alt="" width="64" height="64"><h1 tabindex="-1">Entrar en el grupo</h1>
       <form class="panel" (ngSubmit)="enter()"><label class="field"><span>Contraseña que te han pasado con el enlace</span><input name="p" [(ngModel)]="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cuatro palabras" required></label>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }<button class="btn primary" [disabled]="busy()">Entrar</button></form>
-      @if (!s.user()) { <p class="small muted">No hace falta tener cuenta. Si ya tienes, <a routerLink="/entrar" [queryParams]="{ volver: '/g/' + group() }" (click)="trip.tap('account')">entra con ella</a>.</p> }</main> }
+      @if (!s.user()) { <p class="small muted">No hace falta tener cuenta. Si ya tienes, <a routerLink="/entrar" [queryParams]="{ volver: '/g/' + group() }" (click)="trip.tap('account')">entra con ella</a>.</p> }@if (app(); as url) { <p class="small muted">¿Tienes la aplicación de Ogacount en este móvil? <a [href]="url">Ábrelo en ella</a>.</p> }</main> }
     @case ('quien') { <main class="door"><h1 tabindex="-1">¿Quién eres en «{{ here.lobby()!.name }}»?</h1>
       <div class="panel"><ul>@for (m of here.lobby()!.members; track m.id) { <li><button class="btn" type="button" [class.primary]="m.id === here.lobby()!.me" [disabled]="busy()" (click)="pick(m)"><span class="grow">{{ m.name }}</span>@if (m.taken) { <span class="badge">ya elegido</span> }</button>
           @if (doubt() === m.id) { <div class="doubt" role="alert"><p>Alguien ha elegido ya a {{ m.name }}. Si eres tú desde otro dispositivo, sigue.</p><button class="btn primary" type="button" (click)="choose(m.id)">Soy {{ m.name }}</button><button class="btn" type="button" (click)="doubt.set('')">Elegir otro nombre</button></div> }</li> }</ul>
@@ -43,6 +46,7 @@ export class GroupPage {
   /** Nadie más ha entrado todavía: lo siguiente es invitar. */
   readonly alone = computed(() => !this.here.lobby()?.members.some((m) => m.taken));
   readonly step = signal<Step | ''>(''); readonly error = signal(''); readonly busy = signal(false); readonly adding = signal(false); /** Participante ya elegido por otro que se quiere elegir. */ readonly doubt = signal('');
+  /** El mismo enlace, para la aplicación de Android. */ private readonly safe = inject(DomSanitizer); readonly app = computed(() => { const web = (path: string) => location.origin + path, to = this.volver(); return !native && /Android/.test(navigator.userAgent) ? this.safe.bypassSecurityTrustUrl(appLink(web(to && linkIn(web(to)) ? to : `/g/${this.group()}`))) : null; });
   password = ''; name = '';
   private readonly me = () => { const l = this.here.lobby(); return !!l && l.members.some((m) => m.id === l.me); };
   constructor() {

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { get } from '../core/api';
-import { copy, share } from '../core/share';
+import { get, origin } from '../core/api';
+import { canShare, copy, share } from '../core/share';
 import { Toast } from '../core/toast';
 import { Icon } from './icon';
 
@@ -14,8 +14,8 @@ import { Icon } from './icon';
 })
 export class Invite {
   private readonly toast = inject(Toast); readonly group = input.required<string>(); readonly name = input.required<string>(); /** Si cambia, se vuelve a pedir la contraseña. */ readonly version = input(0);
-  readonly password = signal(''); readonly canShare = typeof navigator.share === 'function';
-  readonly link = computed(() => `${location.origin}/g/${this.group()}`);
+  readonly password = signal(''); readonly canShare = canShare;
+  readonly link = computed(() => `${origin()}/g/${this.group()}`);
   readonly text = computed(() => `Entra en «${this.name()}» para compartir gastos:\n${this.link()}\nContraseña: ${this.password()}`);
   ngOnChanges() { void this.toast.try(async () => this.password.set((await get<{ password: string }>(`/groups/${this.group()}/invitation`)).password)); }
   send() { return share(this.text()); }
