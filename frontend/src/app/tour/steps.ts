@@ -29,6 +29,7 @@ export const TOURS: Record<TourId, Step[]> = {
     { title: 'Ponle un nombre', text: 'El que entiendan los demás: «Cena», «Taxi»…', at: 'page-expense [aria-label=Nombre]' },
     { title: 'Quién ha pagado', text: 'Si no has sido tú, o habéis sido varios, cámbialo aquí.', at: 'page-expense .opts .btn' },
     { title: 'Cómo se reparte', text: 'Quita a quien no participe, o di cuánto le toca a cada uno.', at: 'page-expense .split' },
+    { title: 'Si es algo fijo', text: 'El alquiler, internet… Di cada cuánto y se apuntará solo.', at: 'page-expense [data-tour=repite]' },
     { title: 'Si es un ticket', text: 'Apuntas las líneas, y cada uno marca desde su móvil lo que ha tomado.', at: 'page-expense [data-tour=lineas]' },
   ],
   ticket: [

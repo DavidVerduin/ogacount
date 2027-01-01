@@ -13,7 +13,7 @@ import { listener } from '../src/adapters/http/listener.ts';
 import { openDb } from '../src/adapters/sqlite/db.ts';
 import { sqliteStore } from '../src/adapters/sqlite/store.ts';
 import { sqliteUsage } from '../src/adapters/sqlite/usage.ts';
-import { randomIds, systemClock } from '../src/adapters/system/system.ts';
+import { randomIds, systemCalendar, systemClock } from '../src/adapters/system/system.ts';
 import { nodeVault } from '../src/adapters/system/vault.ts';
 import { tricountSource } from '../src/adapters/tricount/source.ts';
 import { loadConfig } from '../src/config.ts';
@@ -24,7 +24,7 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
   const config = loadConfig({ DATA_DIR: dir, STATIC_DIR: '/nonexistent', ...env });
   const db = openDb(path.join(dir, 'ogacount.db'), { maxMb: config.maxDbMb }), errors: unknown[][] = [], warnings: string[] = [];
   const store = sqliteStore(db), clock = systemClock, access = accessService({ store, clock, ids: randomIds, vault: nodeVault });
-  const live = liveService(), groups = groupService({ store, clock, publisher: live }), log = sqliteUsage(db), usage = usageService({ log, clock, perHour: config.usagePerHour });
+  const live = liveService(), groups = groupService({ store, clock, calendar: systemCalendar, publisher: live }), log = sqliteUsage(db), usage = usageService({ log, clock, perHour: config.usagePerHour });
   const foreign = foreignService({ store, clock, publisher: live, source: tricountSource(config.tricountUrl), access });
   const app = createApp({ config, groups, foreign, live, access, usage, ...(pingMs ? { pingMs } : {}), healthy: () => void db.get('SELECT 1'), remote, log: { error: (...a: unknown[]) => void errors.push(a), warn: (...a: unknown[]) => void warnings.push(a.join(' ')) } }), server = listener(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -51,5 +51,5 @@ export async function start(t: TestContext, env: Record<string, string> = {}, pi
     };
     return { jar, req, listen, get: (u: string, h?: Record<string, string>) => req('GET', u, undefined, h), post: (u: string, b: unknown = {}, h?: Record<string, string>) => req('POST', u, b, h), patch: (u: string, b: unknown, h?: Record<string, string>) => req('PATCH', u, b, h), del: (u: string) => req('DELETE', u) };
   };
-  return { app, log, access, live, base, db, dir, config, client, errors, warnings };
+  return { app, log, access, groups, live, base, db, dir, config, client, errors, warnings };
 }

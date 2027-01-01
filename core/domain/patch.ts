@@ -7,7 +7,7 @@ export interface Clash { path: string[]; expected: unknown; current: unknown; }
 
 type Obj = Record<string, unknown>;
 /** Listas cuyos elementos se reconocen por un campo y no por su posición. */
-const KEYS = new Map([['items', 'id'], ['extras', 'id'], ['members', 'id'], ['shares', 'member']]);
+const KEYS = new Map([['items', 'id'], ['extras', 'id'], ['members', 'id'], ['repeats', 'id'], ['shares', 'member']]);
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function same(a: unknown, b: unknown): boolean {

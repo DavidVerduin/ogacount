@@ -15,6 +15,8 @@ export const routes: Routes = [
   { path: 'g/:group/ticket/:expense', title: 'Ticket · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/ticket.page').then((m) => m.TicketPage) },
   { path: 'g/:group/gasto/nuevo', title: 'Gasto nuevo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/expense.page').then((m) => m.ExpensePage) },
   { path: 'g/:group/gasto/:expense', title: 'Gasto · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/expense.page').then((m) => m.ExpensePage) },
+  { path: 'g/:group/repetidos', title: 'Lo que se repite · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/repeats.page').then((m) => m.RepeatsPage) },
+  { path: 'g/:group/repetido/:repeat', title: 'Lo que se repite · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/expense.page').then((m) => m.ExpensePage) },
   { path: 'g/:group/saldos', title: 'Saldos · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/balances.page').then((m) => m.BalancesPage) },
   { path: 'g/:group/saldos/:member', title: 'Saldo · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/why.page').then((m) => m.WhyPage) },
   { path: 'g/:group/historial', title: 'Historial · Ogacount', canActivate: [insideGuard], loadComponent: () => import('./pages/history.page').then((m) => m.HistoryPage) },

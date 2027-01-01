@@ -14,6 +14,7 @@ export function sqliteStore(db: Db): Store {
   const tx: Tx = {
     group: async (id) => one(db.get('SELECT data FROM groups WHERE id = ?', id)),
     saveGroup: async (g) => void db.run('INSERT INTO groups VALUES (?,?) ON CONFLICT (id) DO UPDATE SET data = excluded.data', g.id, JSON.stringify(g)),
+    due: async (today) => db.all("SELECT id FROM groups WHERE NOT data ->> '$.archived' AND EXISTS (SELECT 1 FROM json_each(data, '$.repeats') WHERE NOT value ->> '$.paused' AND value ->> '$.next' <= ?)", today).map((r) => r['id']),
     expense: async (g, id) => one(db.get('SELECT data FROM expenses WHERE group_id = ? AND id = ?', g, id)),
     expenses: async (g, since = 0) => many(db.all('SELECT data FROM expenses WHERE group_id = ? AND seq > ? ORDER BY seq', g, since)),
     saveExpense: async (g, e) => void db.run('INSERT INTO expenses VALUES (?,?,?,?) ON CONFLICT (group_id, id) DO UPDATE SET seq = excluded.seq, data = excluded.data', g, e.id, e.seq, JSON.stringify(e)),

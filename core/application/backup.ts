@@ -29,7 +29,8 @@ export function unpack(file: Backup, id: string): Contents {
     try { checkExpense(e, members, group.currency); } catch (x) { if (x instanceof RuleError) throw new RuleError(`«${e.title}»: ${x.message}`); throw x; }
     rule(e.weights.every((w) => members.has(w.member)), `«${e.title}»: hay alguien que no está en el grupo`);
   }
-  return { group, expenses: file.expenses, changes: history(file, group) };
+  // En pausa: si el grupo sigue abierto donde estaba, cada gasto se apuntaría en los dos sitios.
+  return { group: { ...group, ...(group.repeats ? { repeats: group.repeats.map((r) => ({ ...r, paused: true })) } : {}) }, expenses: file.expenses, changes: history(file, group) };
 }
 
 /** Cuánto se trabaja como mucho para comprobar un historial, en caracteres recorridos: alrededor de un segundo. Un historial normal de 10.000 cambios cabe. */
@@ -41,7 +42,7 @@ export const MAX_WORK = 10_000_000;
  */
 function history(file: Backup, group: Group): Change[] {
   const all = new Map(file.expenses.map((e) => [e.id, e])), now = new Map<string | null, object>([[null, groupContent(group)], ...file.expenses.map((e) => [e.id, expenseContent(e)] as const)]), out: Change[] = [], seen = new Set<string | number>(); let work = 0;
-  const valid = (of: string | null, state: object) => { if (of === null) checkGroup(c.group.parse({ ...group, ...state }, '')); else if (!same(state, BLANK)) c.expense.parse({ ...all.get(of), ...state }, ''); };
+  const valid = (of: string | null, state: object) => { if (of === null) checkGroup(c.group.parse({ ...group, ...state, repeats: (state as Group).repeats?.map((r) => ({ ...r, next: null })) }, '')); else if (!same(state, BLANK)) c.expense.parse({ ...all.get(of), ...state }, ''); };
   /** Varios gastos que entraron o salieron a la vez. O cuadra con todos, o no vale. */
   function rewind(x: Change, ids: readonly string[]): Change | null {
     const [head, ...rest] = x.edits, people = now.get(null), deleted = head?.after, list = [...new Set(ids)].map((id) => [id, now.get(id) as { deleted?: unknown } | undefined] as const);

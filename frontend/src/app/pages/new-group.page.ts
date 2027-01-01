@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { CURRENCIES } from '@core/domain/group';
 import { ApiError, newId, post } from '../core/api';
 import { Session } from '../core/session';
+import { Toast } from '../core/toast';
 import { Icon } from '../ui/icon';
 import { Topbar } from '../ui/topbar';
 
@@ -24,7 +25,7 @@ const names = new Intl.DisplayNames('es', { type: 'currency' });
   styles: `form{display:grid;gap:1rem} ul{list-style:none;padding:0;display:grid} li{display:flex;align-items:center;min-height:48px;border-bottom:1px solid var(--line);overflow-wrap:anywhere} .add{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end} .add .field{flex:1 1 11rem} label.btn{position:relative} [type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}`,
 })
 export class NewGroupPage {
-  private readonly router = inject(Router); private readonly other = viewChild.required<ElementRef<HTMLInputElement>>('other'); private readonly id = newId();
+  private readonly router = inject(Router); private readonly toast = inject(Toast); private readonly other = viewChild.required<ElementRef<HTMLInputElement>>('other'); private readonly id = newId();
   readonly currencies = CURRENCIES.map((c) => [c, `${names.of(c)} (${c})`]); readonly people = signal<string[]>([]); readonly error = signal(''); readonly wrong = signal(''); readonly busy = signal(false);
   name = ''; currency = 'EUR'; next = ''; me = inject(Session).user()?.displayName ?? '';
   add() {
@@ -36,7 +37,7 @@ export class NewGroupPage {
   /** Se vacía enseguida: elegir otra vez el mismo fichero vuelve a intentarlo. */
   async bring(box: HTMLInputElement) {
     const f = box.files?.[0]; if (!f) return; this.busy.set(true); this.wrong.set('');
-    try { const file = JSON.parse(await f.text()); box.value = ''; await post('/groups/import', { id: this.id, file }); await this.router.navigate(['/g', this.id], { replaceUrl: true }); }
+    try { const file = JSON.parse(await f.text()); box.value = ''; await post('/groups/import', { id: this.id, file }); await this.router.navigate(['/g', this.id], { replaceUrl: true }); if (file.group.repeats?.length) this.toast.show('Lo que se repite ha llegado en pausa: reanúdalo en los ajustes del grupo', false); }
     catch (e: any) { box.value = ''; this.wrong.set(e instanceof ApiError && e.status !== 400 ? e.message : 'Este fichero no es una copia completa de Ogacount, o está dañado'); } finally { this.busy.set(false); }
   }
   async create() {

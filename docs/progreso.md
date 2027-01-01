@@ -23,11 +23,12 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T16 | Uso sin conexión | Fusionada |
 | T28 | Aplicación de Android | Fusionada |
 | T29 | Tutoriales | Fusionada |
-| T30 | Retoque visual | En PR |
+| T30 | Retoque visual | Fusionada |
+| T17 | Gastos recurrentes | En PR |
 | T11 | Publicar en internet e instalar | Aparcada por el propietario: de momento, Tailscale normal |
 | T13 | Foto del ticket | Espera al propietario |
 
-Después van, en este orden: T17, T18, T19, T20 y T15. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
+Después van, en este orden: T18, T19, T20 y T15. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
 
 ## Pendiente del propietario
 - Importar su grupo de Tricount desde «Grupo nuevo» (T12).
@@ -45,4 +46,5 @@ Después van, en este orden: T17, T18, T19, T20 y T15. La T31 son las alertas de
 - Sin conexión, si dos personas cambian el mismo dato (el precio de una línea, por ejemplo), queda lo último que llega al servidor. Lo otro sigue en el historial y se puede recuperar.
 - En el navegador, sin conexión se sigue con la aplicación ya abierta. Abrirla desde cero sin conexión solo funciona con la aplicación de Android: un navegador solo lo permite con HTTPS.
 - La aplicación de Android habla con un solo servidor a la vez. Cambiar cierra la sesión anterior.
+- Lo que se repite son gastos de una línea: un ticket no se repite. Nadie que cuente en uno se puede quitar del grupo sin cambiarlo antes.
 - Crear un grupo exige cuenta; participar, no. Se puede cambiar.

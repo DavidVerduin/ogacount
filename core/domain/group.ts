@@ -1,12 +1,13 @@
 /** El grupo, sus participantes y el coeficiente habitual de cada uno. */
 import { MAX_NAME } from './expense.ts';
+import { checkRepeat, MAX_REPEATS, type Repeat } from './repeat.ts';
 import { rule } from './rule.ts';
 import { MAX_WEIGHT } from './split.ts';
 
 /** `weight` a cero: está en el grupo pero no entra en «Entre todos». `active` a falso: ya no participa; sus gastos se conservan. */
 export interface Member { id: string; name: string; weight: number; active: boolean; }
-/** `seq` sube con cada cambio: con él se pide solo lo nuevo. `archived`: solo se puede consultar. */
-export interface Group { id: string; name: string; currency: string; createdAt: number; seq: number; archived: boolean; members: Member[]; }
+/** `seq` sube con cada cambio: con él se pide solo lo nuevo. `archived`: solo se puede consultar. `repeats`: los gastos que se repiten. */
+export interface Group { id: string; name: string; currency: string; createdAt: number; seq: number; archived: boolean; members: Member[]; repeats?: Repeat[] | undefined; }
 export interface Weight { member: string; weight: number; }
 
 export const MAX_MEMBERS = 50, MAX_MEMBER_NAME = 40;
@@ -31,6 +32,10 @@ export function checkGroup(g: Group): void {
     rule(!names.has(fold(m.name)), `Ya hay alguien que se llama ${m.name}`); names.add(fold(m.name));
   }
   rule(g.members.some((m) => m.active && m.weight > 0), 'Alguien tiene que participar en los repartos');
+  const repeats = g.repeats ?? [], here = new Set(g.members.filter((m) => m.active).map((m) => m.id));
+  rule(repeats.length <= MAX_REPEATS, `Un grupo admite ${MAX_REPEATS} gastos que se repiten como máximo`);
+  rule(new Set(repeats.map((r) => r.id)).size === repeats.length, 'Hay dos gastos que se repiten con el mismo identificador');
+  for (const r of repeats) if (r.next !== null) checkRepeat(r, here, g.currency); // los que han terminado ya no cuentan con nadie
 }
 
 /** Coeficientes de quienes participan ahora. Cada gasto se queda con los que había al crearlo. */
