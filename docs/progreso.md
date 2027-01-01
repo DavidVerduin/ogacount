@@ -28,11 +28,11 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T18 | Varias monedas | Fusionada |
 | T19 | Estadísticas y saldo entre grupos | Fusionada |
 | T20 | Liquidar juntos: parejas y familias | Fusionada |
-| T15 | Conectar otras aplicaciones: llaves y avisos | En PR |
+| T15 | Conectar otras aplicaciones: llaves y avisos | Fusionada |
 | T11 | Publicar en internet e instalar | Aparcada por el propietario: de momento, Tailscale normal |
 | T13 | Foto del ticket | Espera al propietario |
 
-La T15 deja pendiente la parte de Ogaspendio, con su propia issue en ese repo. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
+La T15 deja pendiente la parte de Ogaspendio, con su propia issue en ese repo. La T31 son las alertas de dependencias: queda la de `tar`, cuyo arreglo cumple los 7 días el 2027-01-03. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
 
 ## Pendiente del propietario
 - Importar su grupo de Tricount desde «Grupo nuevo» (T12).
