@@ -101,7 +101,7 @@ frontend/   Angular. Un cliente más de la API; usa core/domain para la vista pr
 | Resto | Node 22, Express 5, `node:sqlite`, Angular 22, contenedor | Como Ogaspendio. Se reutilizan usuarios, teclado con calculadora, temas, CI y publicador de la wiki |
 | Puerto | 4500 | Libre |
 | Importes | Céntimos enteros. Los saldos se calculan, no se guardan | Sin errores de redondeo |
-| Cambios | Órdenes pequeñas («Ana se apunta al vino»), con identificador creado en el cliente | Dos personas a la vez no se pisan, repetir un envío no duplica y deja preparado el modo sin conexión |
+| Cambios | Órdenes pequeñas («Ana se apunta al vino»), con identificador creado en el cliente | Dos personas a la vez no se pisan, repetir un envío no duplica y se puede apuntar sin conexión |
 
 ## Usabilidad
 Cada punto tiene un test o una cifra, para que no se quede en buenas intenciones.
@@ -208,4 +208,4 @@ T22 va la primera: ordena el resto según lo que se vea.
 | Es la primera aplicación tuya abierta a internet | Antes de publicar van T23–T26: límites, contenedor aislado, versiones exactas y copias. Ver `seguridad.md` |
 | La API de Tricount no es oficial y puede fallar | Es un adaptador aislado, probado con un grupo real. Conviene importar pronto lo que quieras conservar |
 | Las fotos de tickets salen de tu servidor y cuestan dinero | Desactivado sin clave, con límite de fotos al mes. La foto se borra al guardar el gasto, salvo que elijas conservarla |
-| Sin conexión hasta T16 | El borrador se guarda en el móvil: un corte no pierde lo escrito |
+| Un corte de red mientras se apunta | Lo apuntado se guarda en el móvil y se envía al volver (T16). Un corte no pierde ni repite nada |

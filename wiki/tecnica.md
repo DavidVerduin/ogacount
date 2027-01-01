@@ -50,6 +50,14 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Con la aplicación en segundo plano** se cierra la conexión, y se abre al volver.
 - **Antes de cada aviso** se comprueba que quien escucha sigue dentro del grupo. Si no, se le corta y vuelve a la puerta.
 
+## Sin conexión
+- **Cada cambio de un gasto pasa por una cola** en el dispositivo (`core/application/outbox.ts`) y sale de ella cuando el servidor lo confirma. Va con su identificador, así que repetirlo no lo duplica.
+- **Lo que se ve** es lo último del servidor con la cola aplicada encima, con las mismas funciones que usa él: lo que el móvil da por bueno, el servidor lo admite si nadie ha cambiado nada.
+- **Con 3 segundos sin respuesta** la orden queda pendiente y se sigue. Se reintenta cada vez más espaciado, hasta 30 segundos, y al volver la red.
+- **Lo que el servidor rechaza** se aparta con su motivo y no detiene lo demás. Si es el alta de un gasto, se aparta con ella lo que se hizo después con él.
+- **Los grupos abiertos** se guardan en IndexedDB, y la cola en el almacén local, que escribe en el momento. Los dos se borran al cerrar la sesión.
+- **Las pruebas** simulan cortes al enviar y al responder, cierres y dos personas a la vez: cada orden acaba guardada una sola vez o apartada con su motivo.
+
 ## Quién puede entrar
 - Sin la contraseña no se obtiene ningún dato del grupo, ni siquiera si existe: el error es siempre el mismo. Un test lo comprueba en todas las rutas.
 - Diez intentos fallidos cada 15 minutos por origen, y cien por grupo. A quien ya había entrado no le afecta.

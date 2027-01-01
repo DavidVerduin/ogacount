@@ -1,11 +1,17 @@
 /** Qué hace cada orden sobre un grupo o un gasto. Sin guardar nada: la interfaz lo usa también para enseñar el resultado al momento. */
-import { itemize, simplify, splitUnits } from '../domain/expense.ts';
+import { checkExpense, itemize, simplify, splitUnits } from '../domain/expense.ts';
 import { joinWeight, weightsFor, weightsOf, type Group } from '../domain/group.ts';
+import { diff, type Edit } from '../domain/patch.ts';
 import { rule } from '../domain/rule.ts';
 import { everyone, type Share } from '../domain/split.ts';
 import type { CommandOf, ExpenseCommand, GroupCommand } from './contract.ts';
-import { found } from './errors.ts';
+import { ConflictError, found } from './errors.ts';
 import type { ExpenseRecord } from './ports.ts';
+
+/** Lo que el historial compara. Lo demás (número de cambio, fecha de alta…) no lo decide nadie. */
+export const expenseContent = ({ kind, title, date, note, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, payers, items, extras, deleted });
+/** Un gasto antes de existir. */
+export const BLANK = { kind: 'expense', title: '', date: '', note: '', payers: [], items: [], extras: [], deleted: true };
 
 const NO_ITEM = 'Esa línea ya no existe', NO_MEMBER = 'Esa persona no está en el grupo';
 /** Cambia el elemento de la lista con ese `id`. */
@@ -65,4 +71,13 @@ export function applyToExpense(e: ExpenseRecord, c: ExpenseCommand, g: Group): E
     case 'extra.set': return { ...e, extras: e.extras.some((x) => x.id === c.extra.id) ? e.extras.map((x) => (x.id === c.extra.id ? c.extra : x)) : [...e.extras, c.extra] };
     case 'extra.remove': return { ...e, extras: e.extras.filter((x) => x.id !== c.extra) };
   }
+}
+
+/** Una orden que crea un gasto o lo cambia. */
+export type OnExpense = CommandOf<'expense.create'> | ExpenseCommand;
+/** Cómo queda el gasto y qué cambia en él, ya comprobado. Lo decide así el servidor y, sin conexión, también el dispositivo. */
+export function decideExpense(g: Group, e: ExpenseRecord | null | undefined, c: OnExpense, at: number): { expense: ExpenseRecord; edits: Edit[] } {
+  const fresh = c.type === 'expense.create'; if (fresh && e) throw new ConflictError('Ese gasto ya existe');
+  const expense = fresh ? createExpense(c, g, at) : applyToExpense(found(e, 'Ese gasto no existe'), c, g); checkExpense(expense, new Set(g.members.map((m) => m.id)), g.currency);
+  return { expense, edits: diff(fresh ? BLANK : expenseContent(e!), expenseContent(expense)) };
 }

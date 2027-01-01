@@ -1,5 +1,6 @@
 /** Adaptador en memoria. Pasa la misma batería que SQLite: los tests del núcleo valen para el servidor real. */
 import type { Change, ExpenseRecord, Gate, Grant, Session, Store, StoredTrip, Tx, UsageLog, UsageTotal, User } from '../application/ports.ts';
+import type { Shelf } from '../application/usage-queue.ts';
 import { tapsOf } from '../application/usage.ts';
 import type { Group } from '../domain/group.ts';
 
@@ -70,3 +71,6 @@ export function memoryUsage(): UsageLog {
     totals: async () => [...daily].sort(([a], [b]) => order(a, b)).map(([, v]) => ({ ...v })),
   };
 }
+
+/** El almacén de un navegador. Lo que hay en `m` sobrevive a cerrar la aplicación. */
+export const shelf = (m = new Map<string, string>()): Shelf & { m: Map<string, string> } => ({ m, get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) });
