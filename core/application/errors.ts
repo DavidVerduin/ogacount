@@ -12,3 +12,5 @@ export class AccessError extends Error {}
 /** Se sabe quién es, pero no puede. */
 export class ForbiddenError extends Error {}
 export class TooManyError extends Error {}
+/** Falla algo de fuera: otra aplicación no contesta, o ha cambiado. El mensaje se puede enseñar. */
+export class OutsideError extends Error {}

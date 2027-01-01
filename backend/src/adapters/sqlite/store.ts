@@ -20,7 +20,7 @@ export function sqliteStore(db: Db): Store {
     change: async (g, id) => one(db.get('SELECT data FROM changes WHERE group_id = ? AND id = ?', g, id)),
     changes: async (g, { before = Number.MAX_SAFE_INTEGER, expense, limit }) => many(expense === undefined
       ? db.all('SELECT data FROM changes WHERE group_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?', g, before, limit)
-      : db.all('SELECT data FROM changes WHERE group_id = ? AND expense_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?', g, expense, before, limit)),
+      : db.all('SELECT data FROM changes WHERE group_id = ? AND (expense_id = ? OR (expense_id IS NULL AND EXISTS (SELECT 1 FROM json_each(data, \'$.batch\') WHERE value = ?))) AND seq < ? ORDER BY seq DESC LIMIT ?', g, expense, expense, before, limit)),
     addChange: async (g, c) => void db.run('INSERT INTO changes VALUES (?,?,?,?,?)', g, c.seq, c.id, c.expense, JSON.stringify(c)),
 
     user: async (id) => user(db.get('SELECT * FROM users WHERE id = ?', id)),
@@ -43,6 +43,8 @@ export function sqliteStore(db: Db): Store {
     deleteGrant: async (s, g) => void db.run('DELETE FROM grants WHERE subject = ? AND group_id = ?', s, g),
     gate: async (g) => gate(db.get('SELECT * FROM gates WHERE group_id = ?', g)),
     saveGate: async (g) => void db.run('INSERT INTO gates VALUES (?,?,?,?) ON CONFLICT (group_id) DO UPDATE SET owner = excluded.owner, password = excluded.password, deleted_at = excluded.deleted_at', g.group, g.owner, g.password, g.deletedAt),
+    source: async (g) => db.get('SELECT ref FROM sources WHERE group_id = ?', g)?.['ref'] ?? null,
+    saveSource: async (g, ref) => void db.run('INSERT INTO sources VALUES (?,?) ON CONFLICT (group_id) DO UPDATE SET ref = excluded.ref', g, ref),
     gone: async (before) => db.all('SELECT group_id FROM gates WHERE deleted_at < ?', before).map((r) => r['group_id']),
     dropGroup: async (id) => void db.run('DELETE FROM groups WHERE id = ?', id), // lo demás cae con él
     setting: async (k) => { const r = db.get('SELECT value FROM settings WHERE key = ?', k); return r ? JSON.parse(r['value']) : null; },

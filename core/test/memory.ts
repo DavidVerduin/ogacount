@@ -3,13 +3,13 @@ import type { Change, ExpenseRecord, Gate, Grant, Session, Store, StoredTrip, Tx
 import { tapsOf } from '../application/usage.ts';
 import type { Group } from '../domain/group.ts';
 
-interface Data { groups: Record<string, Group>; expenses: Record<string, Record<string, ExpenseRecord>>; changes: Record<string, Change[]>; users: User[]; sessions: Session[]; grants: Grant[]; gates: Gate[]; settings: Record<string, unknown>; }
+interface Data { groups: Record<string, Group>; expenses: Record<string, Record<string, ExpenseRecord>>; changes: Record<string, Change[]>; users: User[]; sessions: Session[]; grants: Grant[]; gates: Gate[]; sources: Record<string, string>; settings: Record<string, unknown>; }
 /** Sustituye el elemento con la misma clave, en su sitio, o lo añade al final. */
 const put = <T>(l: T[], x: T, key: (x: T) => string) => { const i = l.findIndex((y) => key(y) === key(x)); if (i < 0) l.push(copy(x)); else l[i] = copy(x); };
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T;
 
 export function memoryStore(): Store {
-  let data: Data = { groups: {}, expenses: {}, changes: {}, users: [], sessions: [], grants: [], gates: [], settings: {} }, queue: Promise<unknown> = Promise.resolve();
+  let data: Data = { groups: {}, expenses: {}, changes: {}, users: [], sessions: [], grants: [], gates: [], sources: {}, settings: {} }, queue: Promise<unknown> = Promise.resolve();
   const view = (d: Data): Tx => ({
     group: async (id) => copy(d.groups[id] ?? null),
     saveGroup: async (g) => { d.groups[g.id] = copy(g); },
@@ -17,7 +17,7 @@ export function memoryStore(): Store {
     expenses: async (g, since = 0) => copy(Object.values(d.expenses[g] ?? {}).filter((e) => e.seq > since).sort((a, b) => a.seq - b.seq)),
     saveExpense: async (g, e) => { (d.expenses[g] ??= {})[e.id] = copy(e); },
     change: async (g, id) => copy(d.changes[g]?.find((c) => c.id === id) ?? null),
-    changes: async (g, q) => copy((d.changes[g] ?? []).filter((c) => c.seq < (q.before ?? Infinity) && (!q.expense || c.expense === q.expense)).reverse().slice(0, q.limit)),
+    changes: async (g, q) => copy((d.changes[g] ?? []).filter((c) => c.seq < (q.before ?? Infinity) && (!q.expense || c.expense === q.expense || c.batch?.includes(q.expense))).reverse().slice(0, q.limit)),
     addChange: async (g, c) => { (d.changes[g] ??= []).push(copy(c)); },
     user: async (id) => copy(d.users.find((u) => u.id === id) ?? null),
     userByName: async (n) => copy(d.users.find((u) => u.username === n) ?? null),
@@ -35,8 +35,10 @@ export function memoryStore(): Store {
     deleteGrant: async (s, g) => { d.grants = d.grants.filter((x) => x.subject !== s || x.group !== g); },
     gate: async (g) => copy(d.gates.find((x) => x.group === g) ?? null),
     saveGate: async (g) => put(d.gates, g, (x) => x.group),
+    source: async (g) => d.sources[g] ?? null,
+    saveSource: async (g, ref) => { d.sources[g] = ref; },
     gone: async (before) => d.gates.filter((g) => g.deletedAt !== null && g.deletedAt < before).map((g) => g.group),
-    dropGroup: async (id) => { delete d.groups[id]; delete d.expenses[id]; delete d.changes[id]; d.grants = d.grants.filter((g) => g.group !== id); d.gates = d.gates.filter((g) => g.group !== id); },
+    dropGroup: async (id) => { delete d.groups[id]; delete d.expenses[id]; delete d.changes[id]; delete d.sources[id]; d.grants = d.grants.filter((g) => g.group !== id); d.gates = d.gates.filter((g) => g.group !== id); },
     setting: async (k) => copy(d.settings[k] ?? null),
     saveSetting: async (k, v) => { d.settings[k] = copy(v); },
   });

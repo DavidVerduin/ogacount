@@ -54,8 +54,8 @@ export class Data {
     for (let i = 0; ; i++) {
       try {
         const r = await post<Result>(`/groups/${group}/commands`, body), now = this.group(); if (this.wanted !== group || !now) return r;
-        // Si es justo el cambio siguiente, no hace falta nada más. Si no, otros han cambiado algo entre medias y se pide también lo suyo.
-        if (now.id === group && r.change?.seq === now.seq + 1 && r.group.seq === r.change.seq) this.take(r.group, r.expense ? [r.expense] : []); else if (now.id !== group || r.group.seq > now.seq) await this.open(group);
+        // Si es justo el cambio siguiente, no hace falta nada más. Si no, otros han cambiado algo entre medias, o ha cambiado varios gastos a la vez, y se pide.
+        if (now.id === group && r.change?.seq === now.seq + 1 && !r.change.batch && r.group.seq === r.change.seq) this.take(r.group, r.expense ? [r.expense] : []); else if (now.id !== group || r.group.seq > now.seq) await this.open(group);
         return r;
       } catch (e) { if (!(e instanceof ApiError) || e.status || i >= 2) throw e; await pause(500 * 2 ** i); }
     }

@@ -91,6 +91,10 @@ function created(edits: readonly Edit[]): Pick<Expense, 'kind' | 'payers' | 'ite
 
 export function tell(c: Change, cast: Cast): Story {
   const n = narrator(c.edits, cast), name = quote(c.title), flip = c.edits.find((e) => e.path[0] === 'deleted');
+  if (c.batch) {
+    const n = c.batch.length, what = `${n} ${n === 1 ? 'gasto' : 'gastos'}`, came = c.edits.filter((e) => e.path.length === 2 && e.path[0] === 'members').map((e) => (e.after as Member).name), add = came.length ? [`${some(came, 'Persona nueva', 'Personas nuevas')}: ${listed.format(came)}`] : [];
+    return { head: !c.undoes ? `${n === 1 ? 'Importado' : 'Importados'} ${what}` : `${c.edits[0]!.after ? 'Deshecha' : 'Recuperada'} la importación de ${what}`, details: add };
+  }
   if (!c.expense) {
     const added = c.edits.filter((e) => e.path[0] === 'members' && e.path.length === 2 && e.before === null).map((e) => (e.after as Member).name);
     if (c.edits.length === 1 && c.edits[0]!.path[0] === 'archived') return { head: c.edits[0]!.after ? 'Grupo archivado' : 'Grupo abierto de nuevo', details: [] };

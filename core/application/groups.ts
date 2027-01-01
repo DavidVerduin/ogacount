@@ -18,6 +18,9 @@ export const expenseContent = ({ kind, title, date, note, payers, items, extras,
 /** Un gasto antes de existir. */
 export const BLANK = { kind: 'expense', title: '', date: '', note: '', payers: [], items: [], extras: [], deleted: true };
 
+/** El único dato que cambia en todos los gastos de un `batch`. */
+export const flip = (deleted: boolean): Edit => ({ path: ['deleted'], before: !deleted, after: deleted });
+
 /** Un grupo nuevo, ya comprobado. Lo guarda quien lo crea, junto con su contraseña. */
 export function buildGroup(input: Omit<NewGroup, 'me'>, at: number): Group {
   const group: Group = { id: input.id, name: input.name, currency: input.currency ?? 'EUR', createdAt: at, seq: 0, archived: false, members: input.members.map((m) => ({ id: m.id, name: m.name, weight: m.weight ?? 1, active: true })) };
@@ -27,7 +30,16 @@ export function buildGroup(input: Omit<NewGroup, 'me'>, at: number): Group {
 const live = (l: ExpenseRecord[]) => l.filter((e) => !e.deleted);
 /** Saldos de un grupo. */
 export const balancesOf = async (tx: Tx, g: Group) => balances(live(await tx.expenses(g.id)), g.members.map((m) => m.id));
-interface Outcome { group: Group; expense: ExpenseRecord | null; edits: Edit[]; undoes?: string; }
+/** Qué cambia una orden. `batch`: varios gastos a la vez. */
+export interface Outcome { group: Group; expense: ExpenseRecord | null; edits: Edit[]; undoes?: string; batch?: ExpenseRecord[]; }
+/** Guarda el resultado de una orden con su renglón en el historial. */
+export async function record(tx: Tx, at: number, before: Group, actor: Actor, c: { id: string; type: string }, r: Outcome): Promise<Result> {
+  const seq = before.seq + 1, group = { ...r.group, seq }, expense = r.expense && { ...r.expense, seq };
+  const change: Change = { id: c.id, seq, at, actor, type: c.type, expense: expense?.id ?? null, title: expense?.title ?? group.name, edits: r.edits, undoes: r.undoes ?? null, ...(r.batch ? { batch: r.batch.map((e) => e.id) } : {}) };
+  await tx.saveGroup(group); for (const e of r.batch ?? (r.expense ? [r.expense] : [])) await tx.saveExpense(group.id, { ...e, seq });
+  await tx.addChange(group.id, change);
+  return { change, group, expense };
+}
 export interface GroupDeps { store: Store; clock: Clock; publisher: Publisher; }
 export type Groups = ReturnType<typeof groupService>;
 
@@ -57,6 +69,7 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
       const changed = diff(now, state); rule(changed.length, 'Ese cambio ya está deshecho');
       return { state, changed };
     };
+    if (target.batch) return undoBatch(tx, group, target, target.batch);
     if (!target.expense) {
       const { state, changed } = back(groupContent(group), target.edits), next = { ...group, ...state };
       checkGroup(next);
@@ -66,10 +79,19 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
     }
     const now = found(await tx.expense(group.id, target.expense), NO_EXPENSE);
     // Deshacer un alta es borrar el gasto, no vaciarlo: así se puede recuperar entero.
-    const flip = target.edits.filter((e) => e.path[0] === 'deleted');
-    rule(flip.length || !now.deleted, 'Ese gasto está borrado');
-    const { state, changed } = back(expenseContent(now), flip.length ? flip : target.edits);
+    const erased = target.edits.filter((e) => e.path[0] === 'deleted');
+    rule(erased.length || !now.deleted, 'Ese gasto está borrado');
+    const { state, changed } = back(expenseContent(now), erased.length ? erased : target.edits);
     return { group, expense: checked(shape.expense.parse({ ...now, ...state }, ''), group), edits: changed, undoes: target.id };
+  }
+
+  /** Una importación se deshace entera: sus gastos se borran, aunque alguien los haya corregido, y quien llegó con ella deja de participar. Deshacer eso lo devuelve todo como estaba. */
+  async function undoBatch(tx: Tx, group: Group, target: Change, ids: readonly string[]): Promise<Outcome> {
+    const deleted = target.edits[0]!.before as boolean, came = new Set(target.edits.slice(1).map((e) => e.path[1])), batch: ExpenseRecord[] = [];
+    for (const id of ids) { const e = await tx.expense(group.id, id); if (e && e.deleted !== deleted) batch.push({ ...e, deleted }); }
+    const next = { ...group, members: group.members.map((m) => (came.has(m.id) ? { ...m, active: !deleted } : m)) }, edits = diff(groupContent(group), groupContent(next));
+    rule(batch.length || edits.length, 'Ese cambio ya está deshecho'); checkGroup(next);
+    return { group: next, expense: null, batch, edits: [flip(deleted), ...edits], undoes: target.id };
   }
 
   return {
@@ -86,10 +108,7 @@ export function groupService({ store, clock, publisher }: GroupDeps) {
         }
         const r = await decide(tx, before, c); if (before.archived) checkOpen(r.group);
         if (!r.edits.length) return { change: null, group: before, expense: r.expense, fresh: false };
-        const seq = before.seq + 1, group = { ...r.group, seq }, expense = r.expense && { ...r.expense, seq };
-        const change: Change = { id: c.id, seq, at: clock.now(), actor, type: c.type, expense: expense?.id ?? null, title: expense?.title ?? group.name, edits: r.edits, undoes: r.undoes ?? null };
-        await tx.saveGroup(group); if (expense) await tx.saveExpense(id, expense); await tx.addChange(id, change);
-        return { change, group, expense, fresh: true };
+        return { ...(await record(tx, clock.now(), before, actor, c, r)), fresh: true };
       });
       if (fresh) publisher.changed(id, result.group.seq);
       return result;

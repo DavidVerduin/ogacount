@@ -25,6 +25,12 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Historial campo a campo:** quién, cuándo, antes y después. Se puede deshacer un cambio sin perder lo que otros hicieron más tarde; si tocaron lo mismo, la aplicación enseña los dos valores.
 - **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.
 
+## Importar de Tricount
+- **Quién sale a internet:** solo la puerta, y solo para leer un grupo por su código. La aplicación se lo pide y sigue sin salida. El código no se guarda en los registros ni se enseña: con él se abre el grupo original.
+- **Cómo se traduce:** un adaptador convierte lo de Tricount en gastos normales, que pasan por las mismas reglas que lo apuntado a mano. Si algo no tiene la forma esperada, no adivina: lo dice y no guarda nada.
+- **El céntimo suelto:** lo decide el identificador de la línea, así que se busca uno que se lo dé a quien ya lo tenía. Comprobado con repartos aleatorios y con un grupo real.
+- **Un solo cambio:** la importación entera es un renglón del historial que nombra sus gastos. Deshacerla los borra, aunque alguien los haya corregido, y se puede volver atrás.
+
 ## Historial
 - Cada cambio guarda quién lo hizo, con qué nombre y si tenía cuenta, y los valores de antes y de después. Un gasto borrado se conserva, para poder recuperarlo.
 - Las frases que explican un cambio se escriben en `core`: otra aplicación puede usar las mismas.

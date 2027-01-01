@@ -22,7 +22,7 @@ export function applyToGroup(g: Group, c: GroupCommand): Group {
   return { ...g, name, archived, members: members.reduce((l, m) => edit(l, m.id, (x) => ({ ...x, ...given(m) }), NO_MEMBER), g.members) };
 }
 /** Quien llega nuevo pesa como los demás si todos pesan igual; si no, hay que decidirlo en los ajustes y empieza en cero. */
-function defaultWeight(g: Group): number {
+export function defaultWeight(g: Group): number {
   const [first = 1, ...rest] = weightsOf(g).map((w) => w.weight);
   return rest.every((w) => w === first) ? first || 1 : 0;
 }

@@ -21,6 +21,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     writesPerMinute: int(env['WRITES_PER_MINUTE'], 240),
     /** La base no crece más: que nadie pueda llenar el disco del servidor. */
     maxDbMb: int(env['MAX_DB_MB'], 1024),
+    /** Dónde pedir que se lea un grupo de Tricount: la puerta. Vacío, no se puede importar. */
+    tricountUrl: env['TRICOUNT_URL'] || '',
     backupsKept: int(env['MIGRATION_BACKUPS'], 5),
   };
 }

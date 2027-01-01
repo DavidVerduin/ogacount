@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type ErrorRequestHandler, type Request } from 'express';
 import { POLICY, type AccessControl } from '../../../../core/application/access.ts';
-import { AccessError, ConflictError, ForbiddenError, NotFoundError, TooManyError } from '../../../../core/application/errors.ts';
+import { AccessError, ConflictError, ForbiddenError, NotFoundError, OutsideError, TooManyError } from '../../../../core/application/errors.ts';
+import type { ForeignGroups } from '../../../../core/application/foreign.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
 import { budget } from '../../../../core/application/limiter.ts';
 import type { Live } from '../../../../core/application/live.ts';
@@ -32,13 +33,13 @@ export function sameOrigin(req: Pick<Request, 'headers'>): boolean {
 }
 
 /** Cada error del núcleo tiene su código. Lo que no esté aquí es un fallo nuestro. */
-const STATUS = [[ShapeError, 400], [AccessError, 401], [ForbiddenError, 403], [NotFoundError, 404], [ConflictError, 409], [RuleError, 422], [TooManyError, 429]] as const;
+const STATUS = [[ShapeError, 400], [AccessError, 401], [ForbiddenError, 403], [NotFoundError, 404], [ConflictError, 409], [RuleError, 422], [TooManyError, 429], [OutsideError, 502]] as const;
 const statusOf = (e: any): number => STATUS.find(([type]) => e instanceof type)?.[1] ?? (isFull(e) ? 507 : e.status || e.statusCode || 500);
 
-export interface AppDeps { config: Config; groups: Groups; live: Live; access: AccessControl; usage: UsageControl; healthy: () => void; log?: Pick<Console, 'error' | 'warn'>; pingMs?: number; /** Es la entrada de internet, a la que solo llega el túnel. */ remote?: boolean; }
+export interface AppDeps { config: Config; groups: Groups; foreign: ForeignGroups; live: Live; access: AccessControl; usage: UsageControl; healthy: () => void; log?: Pick<Console, 'error' | 'warn'>; pingMs?: number; /** Es la entrada de internet, a la que solo llega el túnel. */ remote?: boolean; }
 
 /** Adaptador de entrada: traduce HTTP a casos de uso. No contiene reglas de negocio. */
-export function createApp({ config, groups, live, access, usage, healthy, log = console, pingMs, remote = false }: AppDeps) {
+export function createApp({ config, groups, foreign, live, access, usage, healthy, log = console, pingMs, remote = false }: AppDeps) {
   const app = express();
   app.disable('x-powered-by');
   // Por el túnel, la dirección buena es la última de la lista: la pone él. Las anteriores las puede haber escrito cualquiera.
@@ -57,7 +58,7 @@ export function createApp({ config, groups, live, access, usage, healthy, log = 
     if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req)) fail(403, 'Origen no permitido');
     next();
   });
-  const api = express.Router(), table = routes({ groups, live, access, usage, version: VERSION, healthy, describe: () => openapi(table, VERSION) });
+  const api = express.Router(), table = routes({ groups, foreign, live, access, usage, version: VERSION, healthy, describe: () => openapi(table, VERSION) });
   // Un fichero grande solo se lee si lo envía alguien con cuenta.
   for (const r of table.filter((x) => x.upload)) app.post(`/api/v1${r.path}`, async (req, _res, next) => { access.startImport(await access.viewer(tokenOf(req, remote))); next(); }, express.json({ limit: '20mb' }));
   app.use(express.json({ limit: '256kb' }));
@@ -75,12 +76,12 @@ export function createApp({ config, groups, live, access, usage, healthy, log = 
   }
   const onError: ErrorRequestHandler = (err, req, res, _next) => {
     const status = statusOf(err);
-    if (status >= 500) log.error('[http]', err);
+    if (status >= 500) log.error('[http]', err instanceof OutsideError ? err.message : err);
     // Para enterarse de un ataque. Una línea por minuto y origen: que tampoco sirva para llenar el disco.
     if (status === 429) { res.set('Retry-After', '60'); const from = originOf(req.ip); if (noted(from)) log.warn(`[seguridad] límite alcanzado desde ${from}: ${res.locals['route'] ?? 'demasiadas peticiones'}`); }
     if (res.headersSent) { res.destroy(); return; } // unos avisos en vivo a medias: el cliente vuelve a conectarse
     const message = err.type === 'entity.parse.failed' ? 'JSON inválido' : err.type === 'entity.too.large' ? 'Demasiado grande' : status === 507 ? 'No queda sitio para guardar nada más. Avisa a quien administra' : err.message;
-    res.status(status).json({ error: status >= 500 && status !== 507 ? 'Error interno' : message, ...(err instanceof ConflictError && err.clashes.length ? { clashes: err.clashes } : {}) });
+    res.status(status).json({ error: status >= 500 && status !== 507 && !(err instanceof OutsideError) ? 'Error interno' : message, ...(err instanceof ConflictError && err.clashes.length ? { clashes: err.clashes } : {}) });
   };
   app.use(onError);
   return app;

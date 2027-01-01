@@ -19,20 +19,22 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T24 | Contenedor aislado | Fusionada |
 | T25 | Proteger cómo se construye y se actualiza | Fusionada |
 | T26 | Copias automáticas | Fusionada |
-| T11 | Publicar en internet e instalar | Después de T23–T26, por decisión del propietario |
-| T12 | Importar de Tricount | Espera al propietario |
+| T12 | Importar de Tricount | Fusionada |
+| T11 | Publicar en internet e instalar | Aparcada por el propietario: de momento, Tailscale normal |
 | T13 | Foto del ticket | Espera al propietario |
 
-En ese orden. El hito 4 (T15–T20 y T22) está en `plan.md`. La T22 pide al menos dos semanas de uso real, y T15 y T16 dependen de la T11.
+Después van, en este orden: la aplicación de Android con uso sin conexión (T16), el tutorial, el retoque visual como en Ogaspendio, T17, T18, T19, T20 y T15. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
 
 ## Pendiente del propietario
-- Conectar Tailscale Funnel (T11): lo ha dejado pendiente hasta terminar las protecciones. Irá en un contenedor propio que llame a la entrada `PUBLIC_PORT`.
-- Para T12, el enlace de un grupo real de Tricount. No se sube al repo, que es público.
+- Importar su grupo de Tricount desde «Grupo nuevo» (T12).
+- Tailscale Funnel (T11) está aparcado. Si se retoma, irá en un contenedor propio que llame a la entrada `PUBLIC_PORT`.
 - Para T13, una clave de la API de Claude y unos 10 tickets reales.
 
 ## Decisiones tomadas por defecto
 - La contraseña de un grupo la ve cualquiera que esté dentro, para que pueda invitar. Cambiarla, solo quien lo creó.
 - Se guarda sin cifrar en la base porque hay que poder enseñarla. Es aleatoria y solo protege datos que están en esa misma base. Las de las cuentas sí van con scrypt.
 - El registro está cerrado, salvo para quien ya ha entrado en un grupo. Se abre en Administración.
-- La aplicación no puede salir a internet (T24). La T12 y la T13 necesitan llamar fuera: tendrán que hacerlo por la puerta, solo a las direcciones que hagan falta.
+- La aplicación no puede salir a internet (T24). La T12 lo hace por la puerta, que solo sabe leer un grupo de Tricount por su código. La T13 tendrá que hacer lo mismo con la suya.
+- Lo que se importa de Tricount no se corrige después aunque allí cambie: solo entran gastos nuevos. Lo que se borra aquí no vuelve.
+- Las categorías y las otras monedas de Tricount quedan en la nota hasta T18 y T19.
 - Crear un grupo exige cuenta; participar, no. Se puede cambiar.

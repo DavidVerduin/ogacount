@@ -136,7 +136,7 @@ Como en Ogaspendio: propia, sin terceros, y pensada para sacar conclusiones desp
 
 ## Docker, CI y wiki
 Como el resto del ecosistema:
-- **Docker:** `docker compose up` y listo. Imagen multietapa, usuario sin privilegios, sistema de ficheros de solo lectura y volumen `ogacount-data`. Dos contenedores: la aplicación, en una red sin salida, y una puerta que le pasa las peticiones. Watchtower instala cada versión.
+- **Docker:** `docker compose up` y listo. Imagen multietapa, usuario sin privilegios, sistema de ficheros de solo lectura y volumen `ogacount-data`. La aplicación va en una red sin salida, y una puerta le pasa las peticiones y le lee los grupos de Tricount. Watchtower instala cada versión.
 - **CI en cada PR:** tipos, tests de `core/` y `backend/`, extremo a extremo en móvil y ordenador con Chromium y WebKit, accesibilidad y prueba de la imagen.
 - **Fusión:** por decisión del propietario, **todos los PR se fusionan solos con el CI en verde**. `main` está protegida para que GitHub lo exija.
 - **Wiki:** proyecto `ogacount` con explicación, técnica, plan, progreso e historial. Cada PR fusionado publica su entrada con capturas; el CI falla si falta el resumen.
@@ -151,7 +151,7 @@ Tus amigos no están en tu red, así que esta aplicación, a diferencia de las o
 
 **Alternativa:** Cloudflare Tunnel, con una dirección más bonita, si tienes o compras un dominio.
 
-Hasta T11 se usa en tu red. Las tareas anteriores no dependen de esta decisión.
+**Aparcado el 2027-01-01 por decisión del propietario:** de momento se usa en casa y con Tailscale normal. Ninguna otra tarea espera a esta.
 
 ## Tareas
 Una rama, una issue y un PR por tarea. Cada una incluye sus tests, su accesibilidad y su resumen para la wiki.
@@ -185,7 +185,7 @@ Una rama, una issue y un PR por tarea. Cada una incluye sus tests, su accesibili
 ### Hito 3 · Traer datos
 | Tarea | Qué | Terminada cuando |
 |---|---|---|
-| T12 | Importar de Tricount | Los saldos coinciden al céntimo con los de Tricount |
+| T12 | Importar de Tricount, y traer después lo nuevo | Los saldos coinciden al céntimo con los de Tricount |
 | T13 | Foto del ticket | La foto se convierte en líneas y no se guarda nada sin revisarlo |
 | T14 | Exportar, archivar y borrar | Lo exportado se vuelve a importar igual |
 
@@ -206,6 +206,6 @@ T22 va la primera: ordena el resto según lo que se vea.
 | Riesgo | Cómo se reduce |
 |---|---|
 | Es la primera aplicación tuya abierta a internet | Antes de publicar van T23–T26: límites, contenedor aislado, versiones exactas y copias. Ver `seguridad.md` |
-| La API de Tricount no es oficial y puede fallar | Es un adaptador aislado. Se prueba primero con un grupo tuyo, y conviene importar pronto lo que quieras conservar |
+| La API de Tricount no es oficial y puede fallar | Es un adaptador aislado, probado con un grupo real. Conviene importar pronto lo que quieras conservar |
 | Las fotos de tickets salen de tu servidor y cuestan dinero | Desactivado sin clave, con límite de fotos al mes. La foto se borra al guardar el gasto, salvo que elijas conservarla |
 | Sin conexión hasta T16 | El borrador se guarda en el móvil: un corte no pierde lo escrito |

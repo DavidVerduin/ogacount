@@ -18,9 +18,9 @@ export default defineConfig({
     { name: 'pc', use: { browserName: 'chromium', ...size(1280, 800, false) } },
     { name: 'webkit', use: { browserName: 'webkit', ...size(390, 844, true) } },
   ],
-  webServer: {
+  webServer: [{ command: 'node --disable-warning=ExperimentalWarning ../backend/test/tricount-falso.ts', port: 4711, reuseExistingServer: false, env: { PORT: '4711' } }, {
     command: 'rm -rf /tmp/ogacount-e2e && node --disable-warning=ExperimentalWarning ../backend/src/server.ts',
     url: `http://localhost:${PORT}/api/v1/health`, reuseExistingServer: false,
-    env: { PORT: String(PORT), DATA_DIR: '/tmp/ogacount-e2e', STATIC_DIR: 'dist/frontend/browser', ADMIN_PASSWORD: 'clave-de-pruebas', SIGNUPS_PER_HOUR: '1000', USAGE_PER_HOUR: '100000', REQUESTS_PER_MINUTE: '1000000', WRITES_PER_MINUTE: '1000000' },
-  },
+    env: { PORT: String(PORT), DATA_DIR: '/tmp/ogacount-e2e', STATIC_DIR: 'dist/frontend/browser', ADMIN_PASSWORD: 'clave-de-pruebas', SIGNUPS_PER_HOUR: '1000', USAGE_PER_HOUR: '100000', REQUESTS_PER_MINUTE: '1000000', WRITES_PER_MINUTE: '1000000', TRICOUNT_URL: 'http://localhost:4711' },
+  }],
 });

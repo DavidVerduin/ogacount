@@ -43,6 +43,7 @@ El acceso a datos de otro grupo ya estaba cubierto: un test recorre todas las ru
 | Fichero de copia manipulado | Pasa por las mismas reglas que lo escrito a mano, con un tope de trabajo y 20 a la hora por cuenta | T14, T23 |
 | Meter código en un nombre o una nota | Angular lo trata como texto, y la página solo ejecuta código propio. En la hoja de cálculo, las fórmulas se quedan en texto | T04, T14 |
 | Que otra web actúe en tu nombre | Cookie que no viaja desde otras webs y comprobación del origen | T04 |
+| Usar la importación de Tricount para sacar datos o llegar a otro sitio | La aplicación sigue sin salida. Solo puede pedir a la puerta «léeme este código», que se comprueba letra a letra; la puerta llama siempre a la misma dirección y no registra el código, que abre el grupo. Exige cuenta, con 20 lecturas a la hora | T12 |
 | Saltar del contenedor al servidor o a la red | Red sin salida, sin privilegios, disco de solo lectura, tope de memoria y procesos, y Node en modo restringido. Una red «interna» de Docker no basta: tiene que ser además «aislada», y la prueba de la imagen lo distingue | T24 |
 | Paquete o acción infectados | Una sola dependencia directa en producción y versiones exactas. Nada se ejecuta al instalar, y una versión nueva solo entra si lleva 7 días publicada. Cada noche se comparan con las vulnerabilidades conocidas y se comprueban las firmas | T25 |
 | Un fallo nuevo en Node o en el sistema de la imagen | La imagen se reconstruye cada lunes con los últimos parches, y el servidor la instala solo | T25 |
