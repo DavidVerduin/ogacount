@@ -16,6 +16,13 @@ test('todos los temas cumplen el contraste AA', async ({ page }) => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', t.id); await a11y(page, t.id);
   }
 });
+test('sobre el dibujo del fondo se lee todo, en los seis temas, y no ensancha la página', async ({ page }) => {
+  // axe no mide lo que se dibuja con `::after`: se calcula aquí, entre los dos colores que mezcla.
+  const light = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const ratio = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m) as [number, number]; return (x + 0.05) / (y + 0.05); };
+  for (const t of THEMES) for (const c of ['text', 'muted', 'accent', 'out', 'in', 'warn']) for (const b of ['bg', 'raised']) expect(ratio(t.vars[c]!, t.vars[b]!), `${t.id}: ${c} sobre ${b}`).toBeGreaterThanOrEqual(4.5);
+  await page.goto('/'); await page.locator('main').waitFor(); const at = () => page.evaluate(() => { const s = getComputedStyle(document.body, '::after'); return { place: s.position, mask: s.maskImage.startsWith('url('), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; }); expect(await at()).toEqual({ place: 'fixed', mask: true, wide: 0 }); await page.setViewportSize({ width: 320, height: 568 }); expect((await at()).wide).toBe(0);
+});
 test('sin elegir nada sigue el modo del sistema', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' }); await page.goto('/'); await expect(page.locator('html')).toHaveAttribute('data-theme', 'noche');
   await page.emulateMedia({ colorScheme: 'light' }); await expect(page.locator('html')).toHaveAttribute('data-theme', 'menta');
