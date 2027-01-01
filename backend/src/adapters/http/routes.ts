@@ -54,6 +54,7 @@ export function routes({ groups, foreign, rates, live, access, usage, version, a
     { method: 'patch', path: '/me', summary: 'Cambiar el nombre o la contraseña de la cuenta', body: c.profile, response: c.account, run: async (x) => { const r = await access.update(x.origin, x.viewer, x.body); if (r.token) x.keep(r.token); return r.user; } },
 
     { method: 'get', path: '/groups', summary: 'Mis grupos, con mi saldo en cada uno', response: c.groupList, run: (x) => access.myGroups(x.viewer) },
+    { method: 'get', path: '/people', summary: 'Lo pendiente con cada persona con quien comparto más de un grupo', response: c.debts, run: (x) => access.people(x.viewer) },
     { method: 'post', path: '/groups', summary: 'Crear un grupo. Exige cuenta', body: c.newGroup, response: c.lobby, status: 201, run: (x) => access.createGroup(x.viewer, x.body) },
     { method: 'post', path: '/groups/import', summary: 'Crear un grupo a partir de una copia. Exige cuenta', upload: true, body: c.restored, response: c.lobby, status: 201, run: (x) => access.importGroup(x.viewer, x.body) },
     { method: 'post', path: '/foreign', summary: 'Qué se traería de un enlace de Tricount. No guarda nada. Exige cuenta', body: c.foreignLink, response: c.foreignPreview, run: (x) => foreign.preview(x.viewer, x.body.link) },

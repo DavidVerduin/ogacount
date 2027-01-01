@@ -1,4 +1,5 @@
 /** Quién entra y en qué grupos: cuentas, invitados con contraseña y administración. */
+import { settle } from '../domain/balance.ts';
 import { fold, type Group } from '../domain/group.ts';
 import { rule } from '../domain/rule.ts';
 import { unpack } from './backup.ts';
@@ -160,6 +161,20 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
         out.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', me: member, owner: await isOwner(tx, v!, group), archived: g.archived, people: g.members.filter((m) => m.active).length, balance });
       }
       return { groups: out, deleted };
+    }),
+    /** Lo pendiente con cada persona con quien comparto más de un grupo. A los demás se les reconoce por su cuenta: dos que se llaman igual pueden no ser la misma persona. */
+    people: (v: Viewer | null) => store.atomic(async (tx) => {
+      const met = new Map<string, { name: string; groups: { id: string; name: string; currency: 'EUR'; amount: number }[] }>();
+      for (const { group, member: me } of v ? (await tx.grantsOf(v.subject)).filter((g) => g.open && g.member) : []) {
+        const g = found(await tx.group(group), NOT_IN); if ((await tx.gate(group))?.deletedAt != null) continue;
+        const due = settle(await balancesOf(tx, g));
+        for (const { subject, member, open } of await tx.grantsIn(group)) {
+          const name = open && subject.startsWith('u:') && member !== me ? g.members.find((m) => m.id === member)?.name : undefined; if (!name) continue;
+          const amount = due.reduce((a, t) => a + (t.from === member && t.to === me ? t.amount : t.from === me && t.to === member ? -t.amount : 0), 0), known = met.get(subject) ?? { name, groups: [] };
+          known.groups.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', amount }); met.set(subject, known);
+        }
+      }
+      return { people: [...met.values()].filter((p) => p.groups.length > 1) };
     }),
     /** Entrar con la contraseña. Si es alguien nuevo, `token` es la llave de su sesión. */
     async enter(origin: string, v: Viewer | null, group: string, password: string): Promise<{ token: string | null; lobby: Lobby }> {

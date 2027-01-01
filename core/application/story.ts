@@ -1,6 +1,7 @@
 /** Cada cambio contado con palabras: para el historial, y para cualquier otra aplicación que quiera decir qué ha pasado. */
 import { extraName, isTicket, totalOf, type Expense, type Extra, type Item, type Payer } from '../domain/expense.ts';
 import type { Member } from '../domain/group.ts';
+import { CATEGORIES, type Category } from '../domain/category.ts';
 import { quoteText, type Exchange } from '../domain/exchange.ts';
 import { money } from '../domain/money.ts';
 import { same, type Clash, type Edit } from '../domain/patch.ts';
@@ -61,6 +62,7 @@ function narrator(edits: readonly Edit[], { members, repeats, expense, currency,
       case 'payers': return ['Pagó', payers, 'nadie'];
       case 'date': return ['Fecha', day, 'sin fecha'];
       case 'note': return ['Nota', quote, 'sin nota'];
+      case 'category': return ['Categoría', (v: Category) => CATEGORIES[v], 'la que sugiere el nombre'];
       case 'exchange': return ['Moneda', (v: Exchange) => `${v.currency}, a ${quoteText(v, currency)}`, 'la del grupo'];
       case 'kind': return ['Tipo', (v: Expense['kind']) => KINDS[v], ''];
       case 'deleted': return ['Estado', (v) => (v ? 'borrado' : 'sin borrar'), ''];

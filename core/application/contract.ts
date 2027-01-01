@@ -1,4 +1,5 @@
 /** Contrato de la aplicación: las órdenes que acepta y lo que devuelve. Lo usan todos los clientes. */
+import { CATEGORY_IDS } from '../domain/category.ts';
 import { MAX_EXTRAS, MAX_ITEMS, MAX_NAME, MAX_NOTE } from '../domain/expense.ts';
 import type { Exchange } from '../domain/exchange.ts';
 import { MAX_MEMBER_NAME, MAX_MEMBERS, type Group } from '../domain/group.ts';
@@ -25,9 +26,9 @@ const newItem = object({ id, name, amount, shares: optional(shares) });
 
 /** `me`: cuál de los participantes es quien lo crea. */
 export const newGroup = object({ id: groupId, name, currency: optional(oneOf(...CURRENCIES)), members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }), MAX_MEMBERS, 1), me: id });
-const currency = oneOf(...CURRENCIES), exchange: Shape<Exchange> = object({ currency, from: integer(1, Number.MAX_SAFE_INTEGER), to: integer(1, Number.MAX_SAFE_INTEGER) });
-/** `exchange`: se pagó en otra moneda, y en ella van todos los importes. */
-export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)), exchange: optional(exchange) });
+const category = oneOf(...CATEGORY_IDS), currency = oneOf(...CURRENCIES), exchange: Shape<Exchange> = object({ currency, from: integer(1, Number.MAX_SAFE_INTEGER), to: integer(1, Number.MAX_SAFE_INTEGER) });
+/** `exchange`: se pagó en otra moneda, y en ella van todos los importes. `category`: solo si se elige a mano; sin ella, se deduce del nombre. */
+export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)), exchange: optional(exchange), category: optional(category) });
 
 /** Más corto que los demás: con la fecha detrás es el identificador de cada gasto. */
 const repeatId = text({ max: 50, pattern: /^[\w-]{1,50}$/ }), every = oneOf('week', 'month', 'year');
@@ -41,7 +42,7 @@ export const command = tagged({ id }, {
   'repeat.pause': { repeat: repeatId, paused: flag },
   'repeat.remove': { repeat: repeatId },
   'expense.create': { expense: newExpense },
-  'expense.edit': { expense: id, changes: object({ kind: optional(kind), title: optional(name), date: optional(date), note: optional(note), exchange: optional(nullable(exchange)), payers: optional(payers), items: optional(list(object({ id, name: optional(name), amount: optional(amount), shares: optional(shares) }), MAX_ITEMS)) }) },
+  'expense.edit': { expense: id, changes: object({ kind: optional(kind), title: optional(name), date: optional(date), note: optional(note), exchange: optional(nullable(exchange)), category: optional(nullable(category)), payers: optional(payers), items: optional(list(object({ id, name: optional(name), amount: optional(amount), shares: optional(shares) }), MAX_ITEMS)) }) },
   'expense.delete': { expense: id },
   'expense.restore': { expense: id },
   /** Sin `items`: las líneas que aún no tienen a nadie. */
@@ -72,7 +73,7 @@ const groupFields = { name, currency: oneOf(...CURRENCIES), createdAt: when, seq
 export const group: Shape<Group> = object({ id: groupId, ...groupFields });
 export const expense: Shape<ExpenseRecord> = object({
   id, kind, title: name, date, note, payers, items: list(object({ id, name, amount, shares }), MAX_ITEMS), extras: list(extra, MAX_EXTRAS),
-  deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq, repeat: optional(repeatId), exchange: optional(nullable(exchange)),
+  deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq, repeat: optional(repeatId), exchange: optional(nullable(exchange)), category: optional(nullable(category)),
 });
 const path = list(text({ max: 64 }), 6);
 export const clash = object({ path, expected: anything, current: anything });
@@ -130,6 +131,8 @@ export const sessionInfo = object({ user: nullable(account), canRegister: flag }
 /** Lo que se ve al entrar en un grupo. `taken`: otra persona ya ha dicho ser ese participante. `imported`: se trajo de otra aplicación, y se puede mirar si allí hay algo nuevo. */
 export const lobby = object({ id: groupId, name, me: nullable(id), owner: flag, imported: flag, members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), taken: flag }), MAX_MEMBERS) });
 export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, archived: flag, people: integer(0, MAX_MEMBERS), balance: cents }), 1000), deleted: list(object({ id: groupId, name, until: when }), 1000) });
+/** Lo pendiente con alguien, grupo a grupo. Positivo: me debe. El nombre es el que tiene en el primero. */
+export const debts = object({ people: list(object({ name: text({ max: MAX_MEMBER_NAME }), groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), amount: cents }), 1000) }), 1000) });
 export const invitation = object({ password: text({ max: 200 }) });
 export const adminView = object({ registrationOpen: flag, users: list(object({ id: text({ max: 64 }), username, displayName, role, prefs, disabled: flag, createdAt: when }), 10_000) });
 export const done = object({ ok: flag });

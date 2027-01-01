@@ -45,7 +45,7 @@ function original(out: ExpenseRecord, { id, amount, shares, local }: ForeignEntr
 
 function translate(e: ForeignEntry, g: Group): ExpenseRecord {
   const title = e.title.trim() || UNTITLED[e.kind], noteOf = (...more: string[]) => clip([...(title.length > MAX_NAME ? [title] : []), ...e.remarks, ...more].join('\n'), MAX_NOTE), note = noteOf(), { id, shares } = sameSplit(e);
-  const plain: ExpenseRecord = { id: e.id, kind: e.kind, title: clip(title, MAX_NAME), date: e.date, note, payers: [{ member: e.payer, amount: null }], items: [{ id, name: '', amount: e.amount, shares }], extras: [], deleted: false, weights: weightsOf(g), createdAt: e.at, seq: 0 };
+  const plain: ExpenseRecord = { id: e.id, kind: e.kind, title: clip(title, MAX_NAME), date: e.date, note, payers: [{ member: e.payer, amount: null }], items: [{ id, name: '', amount: e.amount, shares }], extras: [], deleted: false, weights: weightsOf(g), createdAt: e.at, seq: 0, ...(e.category ? { category: e.category } : {}) };
   const out = original(plain, e) ?? (e.local ? { ...plain, note: noteOf(`Importe original: ${money(e.local.amount, e.local.currency)}`) } : plain);
   try { checkExpense(out, new Set(g.members.map((m) => m.id)), g.currency); rule(!breakdown(inGroup(out)).unassigned, 'las partes no suman el total'); }
   catch (x) { if (x instanceof RuleError) throw new RuleError(`No se puede importar «${out.title}», del ${e.date}: ${x.message}`); throw x; }
