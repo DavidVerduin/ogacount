@@ -33,9 +33,9 @@ export class App {
   }
   /** A donde lleva la flecha. Si es la pantalla de antes, por el historial, que conserva por dónde se iba; si no (tras guardar, la de antes es la misma), se pulsa. */
   private up(tries = 0): 'hecho' | 'atras' | 'fuera' {
-    const path = location.pathname; if (path === '/') return 'fuera';
-    // A medio abrir, la flecha no está o es la de la pantalla anterior.
-    if (tries < 40 && (this.router.url.split(/[?#]/)[0] !== path || !document.querySelector('main'))) { setTimeout(() => { if (this.up(tries + 1) === 'atras') history.back(); }, 50); return 'hecho'; }
+    const path = location.pathname, going = this.router.currentNavigation(); if (path === '/' && (!going || this.router.serializeUrl(going.extractedUrl) === '/')) return 'fuera';
+    // A medio abrir otra pantalla, la flecha no está o es la de la anterior: se espera y se vuelve desde la nueva.
+    if (tries < 40 && (going || this.router.url.split(/[?#]/)[0] !== path || !document.querySelector('main'))) { setTimeout(() => { if (this.up(tries + 1) === 'atras') history.back(); }, 50); return 'hecho'; }
     const a = document.querySelector<HTMLAnchorElement>('ui-topbar a[aria-label=Volver]'), n = window.navigation, last = n?.entries()[(n.currentEntry?.index ?? 0) - 1]?.url;
     if (!a || (last && new URL(last).pathname === a.pathname)) return 'atras'; a.click(); return 'hecho';
   }
