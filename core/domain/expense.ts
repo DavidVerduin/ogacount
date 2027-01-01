@@ -67,6 +67,9 @@ function byConsumption(amount: Cents, consumed: [string, Cents][], seed: string)
   return { shares, unassigned };
 }
 
+/** Lo que toma cada uno, sin propinas ni descuentos. */
+const consumption = (e: Expense): [string, Cents][] => { const b = breakdown({ ...e, extras: [] }); return [...b.shares, [NOBODY, b.unassigned] as [string, Cents]].filter(([, v]) => v > 0); };
+
 /**
  * El mismo gasto en la moneda del grupo: lo que cuenta para los saldos. Se convierte el total y las líneas se ajustan a él, así que nunca falta ni sobra un céntimo.
  * Lo que va por partes se vuelve a repartir sobre lo convertido, con las reglas de siempre.
@@ -76,10 +79,13 @@ export function inGroup<T extends Expense>(e: T): T {
   const lines = convertAll([...e.items.map((i) => i.amount), ...e.extras.map(signed)], x, convert(totalOf(e), x)), given = e.payers.filter((p) => p.amount !== null).map((p) => p.amount!), paid = convertAll(given, x, convert(given.reduce((a, v) => a + v, 0), x));
   /** Los importes fijos y lo que queda suman la línea: una línea repartida entera lo sigue estando. */
   const fixed = (shares: Share[], before: Cents, after: Cents) => { const l = shares.filter((s) => s.mode === 'fixed'), sums = convertAll([...l.map((s) => s.value), before - l.reduce((a, s) => a + s.value, 0)], x, after); return shares.map((s) => (s.mode === 'fixed' ? { ...s, value: sums[l.indexOf(s)]! } : s)); };
-  return {
+  const out = {
     ...e, exchange: null, payers: e.payers.map((p) => (p.amount === null ? p : { ...p, amount: paid.shift()! })), items: e.items.map((i, n) => ({ ...i, amount: lines[n]!, shares: fixed(i.shares, i.amount, lines[n]!) })),
     extras: e.extras.map((t, n) => { const v = lines[e.items.length + n]!; return { ...t, amount: Math.abs(v), shares: t.shares && fixed(t.shares, signed(t), v) }; }),
   };
+  // Si las líneas valen menos de un céntimo se quedan en nada, y la propina no sabría de quién es: se reparte según lo que tomaron de verdad.
+  if (out.extras.every((t) => t.shares) || consumption(out).length) return out;
+  const real = consumption(e); return real.some(([k]) => k === NOBODY) ? out : { ...out, extras: out.extras.map((t) => (t.shares || !real.length ? t : { ...t, shares: real.map(([member, value]) => ({ member, mode: 'weight' as const, value })) })) };
 }
 /** Cambia la moneda de un gasto sin cambiar sus números: «1200» apuntado como euros y que eran yenes sigue siendo 1200. */
 export function restate<T extends Expense>(e: T, home: string, exchange: Exchange | null): T {
