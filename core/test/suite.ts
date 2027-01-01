@@ -55,6 +55,15 @@ export function storeSuite(name: string, open: () => Store): void {
       await tx.dropGroup('a'); await tx.saveGroup(group('a')); assert.equal(await tx.source('a'), null);
     });
   });
+  it('guarda llaves y avisos de cada cuenta, y un grupo que desaparece se va también de los avisos', async () => {
+    const s = open(), user = (id: string): User => ({ id, username: id, displayName: id, passwordHash: 'x', role: 'user', disabled: false, createdAt: 1, prefs: {} }), key = { id: 'k1', digest: '#1', user: '1', name: 'Hoja', write: false, createdAt: 5, usedAt: null }, hook = { id: 'h1', user: '1', name: 'Otra', url: 'http://x/a', secret: 's', sent: { a: 3, b: 0 }, createdAt: 5, fails: 0, nextAt: 0 };
+    await s.atomic(async (tx) => {
+      for (const id of ['1', '2']) await tx.saveUser(user(id)); for (const g of ['a', 'b']) await tx.saveGroup(group(g)); await tx.saveKey(key); await tx.saveKey({ ...key, id: 'k2', digest: '#2', write: true, createdAt: 6 }); await tx.saveKey({ ...key, id: 'k3', digest: '#3', user: '2' });
+      assert.deepEqual(await tx.key('#1'), key); assert.equal(await tx.key('k1'), null); await tx.saveKey({ ...key, usedAt: 9 }); assert.deepEqual((await tx.keysOf('1')).map((k) => [k.id, k.write, k.usedAt]), [['k1', false, 9], ['k2', true, null]]); await tx.deleteKey('k1'); assert.equal(await tx.key('#1'), null); assert.equal((await tx.keysOf('2')).length, 1);
+      await tx.saveHook(hook); await tx.saveHook({ ...hook, id: 'h2', user: '2', createdAt: 6, sent: { a: 1 } }); assert.deepEqual((await tx.hooks())[0], hook); await tx.saveHook({ ...hook, sent: { b: 7 }, fails: 2, nextAt: 99 }); assert.deepEqual((await tx.hooks()).map((h) => [h.id, h.sent, h.fails, h.nextAt]), [['h1', { b: 7 }, 2, 99], ['h2', { a: 1 }, 0, 0]]);
+      await tx.dropGroup('a'); assert.deepEqual((await tx.hooks()).map((h) => h.sent), [{ b: 7 }, {}]); await tx.deleteHook('h1'); assert.deepEqual((await tx.hooks()).map((h) => h.id), ['h2']);
+    });
+  });
   it('sabe en qué grupos toca apuntar algo', async () => {
     const s = open(), r = { id: 'r', title: 'Luz', note: '', every: 'month' as const, from: '2027-01-05', until: null, paused: false, payers: [], amount: 1, shares: null, next: '2027-01-05' as string | null };
     await s.atomic(async (tx) => {

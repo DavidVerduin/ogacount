@@ -20,6 +20,8 @@ export interface Vault {
   hash(password: string): Promise<string>;
   /** Con `null` tarda lo mismo y da falso: el tiempo no revela si el usuario existe. */
   verify(password: string, hash: string | null): Promise<boolean>;
+  /** Firma de un texto: solo puede hacerla quien tiene el secreto (HMAC-SHA256, en hexadecimal). */
+  sign(secret: string, text: string): string;
 }
 /** Avisa a quien esté mirando un grupo de que hay algo nuevo. Se llama cuando ya está guardado. */
 export interface Publisher { changed(group: string, seq: number): void; }
@@ -36,6 +38,10 @@ export interface Prefs { theme?: string | undefined; tours?: string[] | undefine
 export interface User { id: string; username: string; displayName: string; passwordHash: string; role: 'admin' | 'user'; disabled: boolean; createdAt: number; prefs: Prefs; }
 /** Un navegador que ha entrado. `user` a `null`: invitado. */
 export interface Session { id: string; digest: string; user: string | null; expiresAt: number; }
+/** Una llave para que otra aplicación actúe como esta cuenta. `write`: también puede cambiar cosas, no solo leer. */
+export interface Key { id: string; digest: string; user: string; name: string; write: boolean; createdAt: number; usedAt: number | null; }
+/** Dónde avisar de los cambios. `sent`: de qué grupos, y el último cambio de cada uno que se ha confirmado. `fails`: fallos seguidos; hasta `nextAt` no se vuelve a probar. */
+export interface Hook { id: string; user: string; /** La aplicación que lo pide. */ name: string; url: string; secret: string; sent: Record<string, number>; createdAt: number; fails: number; nextAt: number; }
 /** Permiso para un grupo. `subject` es una cuenta (`u:…`) o la sesión de un invitado (`s:…`). Con `open` a falso hay que volver a poner la contraseña, pero se recuerda quién era. */
 export interface Grant { subject: string; group: string; member: string | null; open: boolean; }
 /** La puerta de un grupo. La contraseña se guarda tal cual, porque hay que poder enseñarla para invitar: es aleatoria y solo protege datos que están en esta misma base. `deletedAt`: cuándo lo borró quien lo creó; hasta que pase el plazo se puede recuperar. */
@@ -68,6 +74,14 @@ export interface Tx {
   deleteSessionsOf(user: string): Promise<void>;
   /** Olvida las caducadas y los permisos de sus invitados. */
   purgeSessions(now: number): Promise<void>;
+  key(digest: string): Promise<Key | null>;
+  /** Por orden de creación. */
+  keysOf(user: string): Promise<Key[]>;
+  saveKey(k: Key): Promise<void>;
+  deleteKey(id: string): Promise<void>;
+  hooks(): Promise<Hook[]>;
+  saveHook(h: Hook): Promise<void>;
+  deleteHook(id: string): Promise<void>;
   grant(subject: string, group: string): Promise<Grant | null>;
   grantsOf(subject: string): Promise<Grant[]>;
   grantsIn(group: string): Promise<Grant[]>;
@@ -88,6 +102,14 @@ export interface Tx {
 export interface Store {
   /** Lo que haga `fn` se guarda entero o no se guarda nada. Las operaciones van de una en una y nadie ve otra a medias. */
   atomic<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
+/** Lleva avisos a otras aplicaciones. */
+export interface Courier {
+  /** Si quien administra permite avisar a esa dirección. */
+  allows(url: string): boolean;
+  /** Falla si no contesta que lo ha recibido. */
+  send(url: string, signature: string, body: string): Promise<void>;
 }
 
 /** Cuántas unidades de cada moneda son un euro. */

@@ -8,18 +8,22 @@ import { AccessError, ConflictError, ForbiddenError, found, NotFoundError } from
 import { balancesOf, buildGroup } from './groups.ts';
 import { limiter } from './limiter.ts';
 import { weakness } from './password.ts';
-import type { Actor, Clock, Grant, Ids, Prefs, Session, Store, Tx, User, Vault } from './ports.ts';
+import type { Actor, Clock, Grant, Ids, Key, Prefs, Session, Store, Tx, User, Vault } from './ports.ts';
 import { newPassword, tidy } from './words.ts';
 
 export interface Policy { sessionMs: number; attempts: number; windowMs: number; signupsPerHour: number; importsPerHour: number; }
 export const POLICY: Policy = { sessionMs: 180 * 864e5, attempts: 10, windowMs: 15 * 60_000, signupsPerHour: 10, importsPerHour: 20 };
 export interface AccessDeps { store: Store; clock: Clock; ids: Ids; vault: Vault; policy?: Partial<Policy>; }
-/** Quien hace la petición: una cuenta o un invitado. `renewed`: la sesión se ha alargado. */
-export interface Viewer { session: Session; user: User | null; subject: string; renewed: boolean; }
+/** Quien hace la petición: una cuenta o un invitado. `renewed`: la sesión se ha alargado. `key`: es otra aplicación, con una llave de esa cuenta. */
+export interface Viewer { session: Session; user: User | null; subject: string; renewed: boolean; key?: Key; }
 export type AccessControl = ReturnType<typeof accessService>;
 
 export const SIGN_IN = 'Inicia sesión para continuar';
 const NOT_IN = 'Entra con el enlace y la contraseña del grupo', NO_MEMBER = 'Esa persona no está en el grupo', GONE = 'Quien creó este grupo lo ha borrado';
+/** Lo que no puede hacer una llave, sea de lectura o de escritura. */
+export const NOT_FOR_KEYS = 'Eso no se puede hacer con una llave de acceso', MAX_KEYS = 20;
+/** Cada cuánto se anota que una llave se usa: escribirlo en cada petición sería de más. */
+const USED_EVERY = 3600_000;
 /** Días para recuperar un grupo borrado. */
 export const RECOVER_DAYS = 30;
 const REGISTRATION = 'registrationOpen';
@@ -37,7 +41,8 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
   };
 
   async function viewerIn(tx: Tx, token: string | null, extend = true): Promise<Viewer | null> {
-    const s = token ? await tx.session(vault.digest(token)) : null;
+    const digest = token ? vault.digest(token) : '', s = token ? await tx.session(digest) : null;
+    if (token && !s) return byKey(tx, digest);
     if (!s || s.expiresAt <= clock.now()) return null;
     const user = s.user ? await tx.user(s.user) : null;
     if (s.user && (!user || user.disabled)) return null;
@@ -45,6 +50,12 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     const renewed = extend && s.expiresAt - clock.now() < p.sessionMs / 2, session = renewed ? { ...s, expiresAt: clock.now() + p.sessionMs } : s;
     if (renewed) await tx.saveSession(session);
     return { session, user, subject: user ? `u:${user.id}` : `s:${s.id}`, renewed };
+  }
+  async function byKey(tx: Tx, digest: string): Promise<Viewer | null> {
+    const key = await tx.key(digest), user = key && (await tx.user(key.user)), now = clock.now();
+    if (!user || user.disabled) return null;
+    if (now - (key.usedAt ?? 0) > USED_EVERY) await tx.saveKey({ ...key, usedAt: now });
+    return { session: { id: key.id, digest, user: user.id, expiresAt: Infinity }, user, subject: `u:${user.id}`, renewed: false, key };
   }
   async function openSession(tx: Tx, user: string | null): Promise<{ token: string; session: Session }> {
     await tx.purgeSessions(clock.now());
@@ -62,7 +73,8 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
     if (before) await tx.deleteSession(before.session.digest);
     return { token: (await openSession(tx, user.id)).token, user: publicUser(user) };
   }
-  const account = (v: Viewer | null): User => { if (!v?.user) throw new AccessError(SIGN_IN); return v.user; };
+  /** La persona, no una aplicación con su llave: la cuenta, las llaves y crear o borrar grupos son cosa suya. */
+  const account = (v: Viewer | null): User => { if (!v?.user) throw new AccessError(SIGN_IN); if (v.key) throw new ForbiddenError(NOT_FOR_KEYS); return v.user; };
   const isGone = async (tx: Tx, group: string) => ((await tx.gate(group))?.deletedAt ?? null) !== null;
   const openGrant = async (tx: Tx, v: Viewer | null, group: string): Promise<Grant> => {
     const g = v && (await tx.grant(v.subject, group));
@@ -136,6 +148,15 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
         return { token: (await openSession(tx, user.id)).token, user: publicUser(user) };
       });
     },
+
+    // Llaves para otras aplicaciones
+    keys: (v: Viewer | null) => store.atomic(async (tx) => ({ keys: (await tx.keysOf(account(v).id)).map(({ id, name, write, createdAt, usedAt }) => ({ id, name, write, createdAt, usedAt })) })),
+    /** La llave se dice una vez. Cambiar la contraseña no la anula: se anula aparte. */
+    addKey: (v: Viewer | null, { name, write }: { name: string; write: boolean }) => store.atomic(async (tx) => {
+      const user = account(v).id, token = `ogc_${ids.next()}${ids.next()}`, id = ids.next(); rule((await tx.keysOf(user)).length < MAX_KEYS, `Como mucho, ${MAX_KEYS} llaves`);
+      await tx.saveKey({ id, digest: vault.digest(token), user, name, write, createdAt: clock.now(), usedAt: null }); return { id, key: token };
+    }),
+    dropKey: (v: Viewer | null, id: string) => store.atomic(async (tx) => { found((await tx.keysOf(account(v).id)).find((k) => k.id === id), 'Esa llave ya no existe'); await tx.deleteKey(id); return { ok: true }; }),
 
     // Grupos
     createGroup: (v: Viewer | null, { me, ...input }: NewGroup): Promise<Lobby> => store.atomic(async (tx) => {

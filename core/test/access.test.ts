@@ -15,7 +15,7 @@ const G = 'grupo-de-prueba-0000001', H = 'grupo-de-prueba-0000002', DAY = 864e5,
 /** Aplicación con administrador, cuenta de Ana y su grupo. */
 async function scene() {
   let now = 1e12, n = 0; const store = memoryStore();
-  const vault: Vault = { int: (max) => (n = (n * 31 + 7) % 9973) % max, digest: (t) => `#${t}`, hash: async (p) => `h:${p}`, verify: async (p, h) => h === `h:${p}` };
+  const vault: Vault = { int: (max) => (n = (n * 31 + 7) % 9973) % max, digest: (t) => `#${t}`, hash: async (p) => `h:${p}`, verify: async (p, h) => h === `h:${p}`, sign: (k, t) => `${k}|${t}` };
   const app = accessService({ store, clock: { now: () => now }, ids: { next: () => `id-${++n}` }, vault });
   await app.ensureAdmin('Admin', 'clave-admin'); await app.setRegistration(true);
   const reg = async (name: string, token: string | null = null) => (await app.register(HERE, await app.viewer(token), { username: name, displayName: name.toUpperCase(), password: 'clave-larga' })).token;
@@ -94,7 +94,7 @@ test('administración: desactivar, cambiar la contraseña de otro y abrir el reg
   const all = await s.app.overview(); assert.deepEqual(all.users.map((x) => [x.username, x.role]), [['admin', 'admin'], ['ana', 'user']]); const id = all.users[1]!.id; assert.ok(!JSON.stringify(all).includes('h:'), 'sin contraseñas');
   await s.app.editUser(v, id, { password: 'puesta-por-admin' }); assert.equal(await s.as(s.ana), null); const t = (await s.app.login(HERE, null, { username: 'ana', password: 'puesta-por-admin' })).token; await s.app.editUser(v, id, { disabled: true }); assert.equal(await s.as(t), null); await assert.rejects(s.app.login(HERE, null, { username: 'ana', password: 'puesta-por-admin' }), /desactivada/);
   await s.app.editUser(v, id, { disabled: false }); await assert.rejects(s.app.editUser(v, v.user!.id, { disabled: true }), RuleError); await assert.rejects(s.app.editUser(v, 'nadie', {}), NotFoundError); assert.equal(await s.app.ensureAdmin('otro', ''), null, 'solo hay uno');
-  const empty = accessService({ store: memoryStore(), clock: { now: () => 1 }, ids: { next: () => 'abcdefghijklmnop' }, vault: { int: () => 0, digest: String, hash: async (p) => p, verify: async () => true } }); assert.equal(await empty.ensureAdmin('admin', ''), 'abcdefghijkl');
+  const empty = accessService({ store: memoryStore(), clock: { now: () => 1 }, ids: { next: () => 'abcdefghijklmnop' }, vault: { int: () => 0, digest: String, hash: async (p) => p, verify: async () => true, sign: String } }); assert.equal(await empty.ensureAdmin('admin', ''), 'abcdefghijkl');
 });
 test('las contraseñas de grupo se dictan bien y se perdona cómo se escriben', () => {
   assert.ok(WORDS.length >= 256, `${WORDS.length} palabras`); assert.equal(new Set(WORDS).size, WORDS.length); for (const w of WORDS) assert.match(w, /^(?!.*(?:ll|(?<!c)h|[bvyzñ]|[gj][ei]|c[ei]))[a-z]{2,9}$/, w); let i = 0; assert.equal(newPassword(() => i++), 'agua-ajo-ala-alga'); for (const x of ['Agua ajo  ala, ALGA ', 'água-ajo-ala-alga.', 'agua_ajo_ala_alga']) assert.equal(tidy(x), 'agua-ajo-ala-alga');

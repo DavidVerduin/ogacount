@@ -1,16 +1,16 @@
 /** Adaptador en memoria. Pasa la misma batería que SQLite: los tests del núcleo valen para el servidor real. */
-import type { Change, ExpenseRecord, Gate, Grant, Session, Store, StoredTrip, Tx, UsageLog, UsageTotal, User } from '../application/ports.ts';
+import type { Change, ExpenseRecord, Gate, Grant, Hook, Key, Session, Store, StoredTrip, Tx, UsageLog, UsageTotal, User } from '../application/ports.ts';
 import type { Shelf } from '../application/usage-queue.ts';
 import { tapsOf } from '../application/usage.ts';
 import type { Group } from '../domain/group.ts';
 
-interface Data { groups: Record<string, Group>; expenses: Record<string, Record<string, ExpenseRecord>>; changes: Record<string, Change[]>; users: User[]; sessions: Session[]; grants: Grant[]; gates: Gate[]; sources: Record<string, string>; settings: Record<string, unknown>; }
+interface Data { groups: Record<string, Group>; expenses: Record<string, Record<string, ExpenseRecord>>; changes: Record<string, Change[]>; users: User[]; sessions: Session[]; keys: Key[]; hooks: Hook[]; grants: Grant[]; gates: Gate[]; sources: Record<string, string>; settings: Record<string, unknown>; }
 /** Sustituye el elemento con la misma clave, en su sitio, o lo añade al final. */
 const put = <T>(l: T[], x: T, key: (x: T) => string) => { const i = l.findIndex((y) => key(y) === key(x)); if (i < 0) l.push(copy(x)); else l[i] = copy(x); };
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T;
 
 export function memoryStore(): Store {
-  let data: Data = { groups: {}, expenses: {}, changes: {}, users: [], sessions: [], grants: [], gates: [], sources: {}, settings: {} }, queue: Promise<unknown> = Promise.resolve();
+  let data: Data = { groups: {}, expenses: {}, changes: {}, users: [], sessions: [], keys: [], hooks: [], grants: [], gates: [], sources: {}, settings: {} }, queue: Promise<unknown> = Promise.resolve();
   const view = (d: Data): Tx => ({
     group: async (id) => copy(d.groups[id] ?? null),
     saveGroup: async (g) => { d.groups[g.id] = copy(g); },
@@ -30,6 +30,13 @@ export function memoryStore(): Store {
     deleteSession: async (t) => { d.sessions = d.sessions.filter((s) => s.digest !== t); },
     deleteSessionsOf: async (u) => { d.sessions = d.sessions.filter((s) => s.user !== u); },
     purgeSessions: async (now) => { d.sessions = d.sessions.filter((s) => s.expiresAt > now); d.grants = d.grants.filter((g) => !g.subject.startsWith('s:') || d.sessions.some((s) => `s:${s.id}` === g.subject)); },
+    key: async (t) => copy(d.keys.find((k) => k.digest === t) ?? null),
+    keysOf: async (u) => copy(d.keys.filter((k) => k.user === u)),
+    saveKey: async (k) => put(d.keys, k, (x) => x.id),
+    deleteKey: async (id) => { d.keys = d.keys.filter((k) => k.id !== id); },
+    hooks: async () => copy(d.hooks),
+    saveHook: async (h) => put(d.hooks, h, (x) => x.id),
+    deleteHook: async (id) => { d.hooks = d.hooks.filter((h) => h.id !== id); },
     grant: async (s, g) => copy(d.grants.find((x) => x.subject === s && x.group === g) ?? null),
     grantsOf: async (s) => copy(d.grants.filter((x) => x.subject === s)),
     grantsIn: async (g) => copy(d.grants.filter((x) => x.group === g)),
@@ -40,7 +47,7 @@ export function memoryStore(): Store {
     source: async (g) => d.sources[g] ?? null,
     saveSource: async (g, ref) => { d.sources[g] = ref; },
     gone: async (before) => d.gates.filter((g) => g.deletedAt !== null && g.deletedAt < before).map((g) => g.group),
-    dropGroup: async (id) => { delete d.groups[id]; delete d.expenses[id]; delete d.changes[id]; delete d.sources[id]; d.grants = d.grants.filter((g) => g.group !== id); d.gates = d.gates.filter((g) => g.group !== id); },
+    dropGroup: async (id) => { delete d.groups[id]; delete d.expenses[id]; delete d.changes[id]; delete d.sources[id]; d.grants = d.grants.filter((g) => g.group !== id); d.gates = d.gates.filter((g) => g.group !== id); for (const h of d.hooks) delete h.sent[id]; },
     setting: async (k) => copy(d.settings[k] ?? null),
     saveSetting: async (k, v) => { d.settings[k] = copy(v); },
   });

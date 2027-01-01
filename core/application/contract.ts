@@ -136,6 +136,23 @@ export const debts = object({ people: list(object({ name: text({ max: MAX_MEMBER
 export const invitation = object({ password: text({ max: 200 }) });
 export const adminView = object({ registrationOpen: flag, users: list(object({ id: text({ max: 64 }), username, displayName, role, prefs, disabled: flag, createdAt: when }), 10_000) });
 export const done = object({ ok: flag });
+
+// Otras aplicaciones
+const keyName = text({ min: 1, max: 40 });
+export const newKey = object({ name: keyName, write: flag });
+/** `key` solo se dice esta vez: aquí se guarda un resumen. */
+export const keyMade = object({ id, key: text({ max: 100 }) });
+export const keyList = object({ keys: list(object({ id, name: keyName, write: flag, createdAt: when, usedAt: nullable(when) }), 100) });
+const url = text({ max: 500 });
+/** `name`: la aplicación que lo pide, para que la persona sepa de quién es. */
+export const newHook = object({ name: keyName, url, groups: list(groupId, 200, 1) });
+/** Con `secret` se comprueba la firma de cada aviso. */
+export const hookMade = object({ id, secret: text({ max: 100 }) });
+/** `retryAt`: no contesta, y cuándo se vuelve a probar. */
+export const hookList = object({ hooks: list(object({ id, name: keyName, url, groups: list(groupId, 200), retryAt: nullable(when) }), 100) });
+/** Lo que se envía: cómo está ahora cada gasto que ha cambiado. `credit`, `share` y `net` son los de `me`, con el mismo significado que en `/balances/{member}`. */
+export const hookEvent = object({ group: object({ id: groupId, name, currency: oneOf(...CURRENCIES) }), me: id, expenses: list(object({ id, deleted: flag, title: name, date, kind, category, credit: cents, share: cents, net: cents }), 100) });
+export type HookEvent = Infer<typeof hookEvent>;
 export const stored = object({ stored: integer(0, 100) });
 export type Signup = Infer<typeof signup>;
 export type Lobby = Infer<typeof lobby>;
