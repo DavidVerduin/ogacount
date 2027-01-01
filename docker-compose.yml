@@ -3,7 +3,7 @@
 # OGC_IMAGE permite fijar otra imagen (p. ej. `ogacount:dev`, construida en local desde una rama).
 #
 # Tres contenedores con la misma imagen. `ogacount` tiene los datos y no tiene salida: ni a internet, ni a la red de casa, ni a este equipo.
-# `puerta` es lo único que se ve desde fuera. Pasa peticiones y, si la aplicación se lo pide, lee un grupo de Tricount: nada más sale a internet.
+# `puerta` es lo único que se ve desde fuera. Pasa peticiones y, si la aplicación se lo pide, lee un grupo de Tricount o a cuánto están las monedas: nada más sale a internet.
 # `copias` guarda la base cada día donde `ogacount` no llega. Por qué: docs/seguridad.md. Necesita Docker 28 o posterior.
 x-comun: &comun
   image: ${OGC_IMAGE:-ghcr.io/davidverduin/ogacount:latest}
@@ -26,7 +26,7 @@ services:
       - TZ=${TZ:-Europe/Madrid}
       # A esta red solo llega la puerta, que escribe de dónde viene cada petición.
       - TRUST_PROXY=uniquelocal
-      # Los grupos de Tricount los lee la puerta: desde aquí no se llega a internet.
+      # Los grupos de Tricount y el cambio de moneda los lee la puerta: desde aquí no se llega a internet.
       - TRICOUNT_URL=http://puerta:4501
     volumes: ["data:/data"]
     mem_limit: 512m

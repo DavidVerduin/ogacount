@@ -10,7 +10,7 @@ import { flag, integer, list, object, oneOf, tagged, text, type Infer } from './
 /** Qué se puede tocar en cada recorrido y cómo puede acabar. */
 export const JOURNEYS = {
   /** Apuntar un gasto nuevo. */
-  expense: { controls: ['digit', 'operation', 'erase', 'title', 'payer', 'shares', 'date', 'note', 'repeat', 'itemize', 'save'], results: ['saved', 'itemized', 'cancelled', 'abandoned'] },
+  expense: { controls: ['digit', 'operation', 'erase', 'title', 'payer', 'shares', 'date', 'note', 'currency', 'repeat', 'itemize', 'save'], results: ['saved', 'itemized', 'cancelled', 'abandoned'] },
   /** Repartir un ticket: al salir está todo repartido, queda algo o solo se ha mirado. */
   ticket: { controls: ['line', 'paste', 'join', 'leave', 'everyone', 'options', 'extra', 'share', 'totals', 'simplify', 'undo'], results: ['settled', 'pending', 'looked'] },
   /** Entrar en un grupo con el enlace. */

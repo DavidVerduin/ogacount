@@ -8,8 +8,8 @@ import type { Group } from '../domain/group.ts';
 import type { Story } from './story.ts';
 import type { Shelf } from './usage-queue.ts';
 
-/** `place`: nombre del grupo. `text`: qué hace, contado con palabras. `failed`: por qué no la admite el servidor; vacío si cayó con el alta de su gasto. */
-export interface Waiting { group: string; place: string; text: Story; at: number; command: OnExpense & { id: string }; failed: string | null; }
+/** `place`: nombre del grupo. `currency`: su moneda. `text`: qué hace, contado con palabras. `failed`: por qué no la admite el servidor; vacío si cayó con el alta de su gasto. */
+export interface Waiting { group: string; place: string; currency?: string; text: Story; at: number; command: OnExpense & { id: string }; failed: string | null; }
 /** Qué ha pasado al enviar una: guardada, hay que repetirlo más tarde, falta entrar en el grupo, o no se admite. */
 export type Reply = 'ok' | 'later' | 'closed' | { refused: string };
 

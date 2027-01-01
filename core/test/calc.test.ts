@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { evaluate, hasOperation, press, toExpr } from '../domain/calc.ts';
 import { isAmount, MAX_AMOUNT, money } from '../domain/money.ts';
 
-const type = (keys: string) => [...keys].reduce(press, '');
+const type = (keys: string) => [...keys].reduce((e, k) => press(e, k), '');
 
 test('teclear ignora lo que no tiene sentido', () => {
   assert.equal(type('12,50'), '12,50'); assert.equal(type('1,,2'), '1,2'); assert.equal(type('1,234'), '1,23'); assert.equal(type(',5'), '0,5');

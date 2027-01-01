@@ -1,6 +1,6 @@
 /** Qué hace cada orden sobre un grupo o un gasto. Sin guardar nada: la interfaz lo usa también para enseñar el resultado al momento. */
 import { shift, shiftMonths } from '../domain/dates.ts';
-import { checkExpense, itemize, simplify, splitUnits } from '../domain/expense.ts';
+import { checkExpense, itemize, restate, simplify, splitUnits } from '../domain/expense.ts';
 import { joinWeight, weightsFor, weightsOf, type Group } from '../domain/group.ts';
 import { diff, type Edit } from '../domain/patch.ts';
 import { firstAt, upcoming, type Repeat, type Rule } from '../domain/repeat.ts';
@@ -11,9 +11,9 @@ import { ConflictError, found } from './errors.ts';
 import type { ExpenseRecord } from './ports.ts';
 
 /** Lo que el historial compara. Lo demás (número de cambio, fecha de alta…) no lo decide nadie. */
-export const expenseContent = ({ kind, title, date, note, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, payers, items, extras, deleted });
+export const expenseContent = ({ kind, title, date, note, exchange, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, exchange: exchange ?? null, payers, items, extras, deleted });
 /** Un gasto antes de existir. */
-export const BLANK = { kind: 'expense', title: '', date: '', note: '', payers: [], items: [], extras: [], deleted: true };
+export const BLANK = { kind: 'expense', title: '', date: '', note: '', exchange: null, payers: [], items: [], extras: [], deleted: true };
 
 const NO_REPEAT = 'Ese gasto ya no se repite', NO_ITEM = 'Esa línea ya no existe', NO_MEMBER = 'Esa persona no está en el grupo';
 /** Cambia el elemento de la lista con ese `id`. */
@@ -53,8 +53,8 @@ export function defaultWeight(g: Group): number {
 }
 
 export function createExpense(c: CommandOf<'expense.create'>, g: Group, at: number): ExpenseRecord {
-  const { id, title, date, payers, kind = 'expense', note = '', items, extras = [] } = c.expense, weights = weightsOf(g), all = () => everyone(weights.map((w) => [w.member, w.weight] as const));
-  return { id, kind, title, date, note, payers, items: items.map((i) => ({ ...i, shares: i.shares ?? all() })), extras, deleted: false, weights, createdAt: at, seq: 0 };
+  const { id, title, date, payers, kind = 'expense', note = '', items, extras = [], exchange } = c.expense, weights = weightsOf(g), all = () => everyone(weights.map((w) => [w.member, w.weight] as const));
+  return { id, kind, title, date, note, payers, items: items.map((i) => ({ ...i, shares: i.shares ?? all() })), extras, deleted: false, weights, createdAt: at, seq: 0, ...(exchange ? { exchange } : {}) };
 }
 
 export function applyToExpense(e: ExpenseRecord, c: ExpenseCommand, g: Group): ExpenseRecord {
@@ -65,8 +65,8 @@ export function applyToExpense(e: ExpenseRecord, c: ExpenseCommand, g: Group): E
   const onItem = (id: string, fn: (l: Share[]) => Share[]) => ({ ...e, items: edit(e.items, id, (i) => ({ ...i, shares: fn(i.shares) }), NO_ITEM) });
   switch (c.type) {
     case 'expense.edit': {
-      const { items = [], ...rest } = c.changes;
-      return { ...e, ...given(rest), items: items.reduce((l, i) => edit(l, i.id, (x) => ({ ...x, ...given(i) }), NO_ITEM), e.items) };
+      const { items = [], exchange, ...rest } = c.changes, now = exchange === undefined ? e : restate(e, g.currency, exchange);
+      return { ...now, ...given(rest), items: items.reduce((l, i) => edit(l, i.id, (x) => ({ ...x, ...given(i) }), NO_ITEM), now.items) };
     }
     case 'expense.everyone': {
       const ids = c.items ?? e.items.filter((i) => !i.shares.length).map((i) => i.id);

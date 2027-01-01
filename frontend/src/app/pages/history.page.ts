@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Change } from '@core/application/ports';
-import { isGuest, tell, undone } from '@core/application/story';
+import { atTheTime, isGuest, tell, undone } from '@core/application/story';
 import { isTicket } from '@core/domain/expense';
 import { ApiError, get, online } from '../core/api';
 import { Data } from '../core/data';
@@ -32,16 +32,16 @@ export class HistoryPage {
   readonly of = computed(() => (this.gasto() ? this.data.expense(this.gasto()!) : undefined)); readonly back = computed(() => { const e = this.of(); return `/g/${this.group()}` + (e && !e.deleted && e.kind !== 'transfer' ? `/${isTicket(e) ? 'ticket' : 'gasto'}/${e.id}` : ''); });
   readonly days = computed(() => {
     const out: { name: string; list: ReturnType<HistoryPage['row']>[] }[] = [], gone = undone(this.list());
-    for (const c of this.list()) { const name = dayOf(c.at); if (out.at(-1)?.name !== name) out.push({ name, list: [] }); out.at(-1)!.list.push(this.row(c, gone.has(c.id))); }
+    for (const [i, c] of this.list().entries()) { const name = dayOf(c.at); if (out.at(-1)?.name !== name) out.push({ name, list: [] }); out.at(-1)!.list.push(this.row(c, gone.has(c.id), this.list().slice(0, i))); }
     return out;
   });
   constructor() {
     effect(() => { this.data.group()?.seq; online(); const what = `${this.group()} ${this.gasto() ?? ''}`; untracked(() => { if (what !== this.shown) { this.shown = what; this.list.set([]); this.more.set(false); this.loaded.set(false); } void this.newer(); }); });
   }
 
-  private row(c: Change, gone: boolean) {
+  private row(c: Change, gone: boolean, later: readonly Change[]) {
     const e = c.expense ? this.data.expense(c.expense) : undefined, me = c.actor.member !== null && c.actor.member === this.here.lobby()?.me, pay = e?.kind === 'transfer';
-    return { id: c.id, change: c, ...tell(c, this.data.cast(c.expense)), who: me ? 'Tú' : c.actor.name, guest: !me && isGuest(c.actor), time: timeOf(c.at), undone: gone, fresh: !!this.desde() && c.seq > Number(this.desde()) && !me, link: !e || e.deleted ? null : ['/g', this.group(), ...(pay ? ['saldos'] : [isTicket(e) ? 'ticket' : 'gasto', e.id])], query: pay ? { pago: e.id } : null };
+    return { id: c.id, change: c, ...tell(c, { ...this.data.cast(c.expense), expense: e ? atTheTime(e, c, later) : null }), who: me ? 'Tú' : c.actor.name, guest: !me && isGuest(c.actor), time: timeOf(c.at), undone: gone, fresh: !!this.desde() && c.seq > Number(this.desde()) && !me, link: !e || e.deleted ? null : ['/g', this.group(), ...(pay ? ['saldos'] : [isTicket(e) ? 'ticket' : 'gasto', e.id])], query: pay ? { pago: e.id } : null };
   }
   private ask(before?: number) { return get<{ changes: Change[]; more: boolean }>(`/groups/${this.group()}/history?limit=30${this.gasto() ? `&expense=${this.gasto()}` : ''}${before ? `&before=${before}` : ''}`); }
   /** Lo último. Si entre medias hay más de una página, se empieza de nuevo: así no quedan huecos. */

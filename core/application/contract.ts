@@ -1,7 +1,8 @@
 /** Contrato de la aplicación: las órdenes que acepta y lo que devuelve. Lo usan todos los clientes. */
 import { MAX_EXTRAS, MAX_ITEMS, MAX_NAME, MAX_NOTE } from '../domain/expense.ts';
-import { CURRENCIES, MAX_MEMBER_NAME, MAX_MEMBERS, type Group } from '../domain/group.ts';
-import { MAX_AMOUNT } from '../domain/money.ts';
+import type { Exchange } from '../domain/exchange.ts';
+import { MAX_MEMBER_NAME, MAX_MEMBERS, type Group } from '../domain/group.ts';
+import { CURRENCIES, MAX_AMOUNT } from '../domain/money.ts';
 import { MAX_REPEATS, type Repeat } from '../domain/repeat.ts';
 import { MAX_WEIGHT, type Share } from '../domain/split.ts';
 import type { LiveEvent } from './live.ts';
@@ -24,7 +25,9 @@ const newItem = object({ id, name, amount, shares: optional(shares) });
 
 /** `me`: cuál de los participantes es quien lo crea. */
 export const newGroup = object({ id: groupId, name, currency: optional(oneOf(...CURRENCIES)), members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }), MAX_MEMBERS, 1), me: id });
-export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)) });
+const currency = oneOf(...CURRENCIES), exchange: Shape<Exchange> = object({ currency, from: integer(1, Number.MAX_SAFE_INTEGER), to: integer(1, Number.MAX_SAFE_INTEGER) });
+/** `exchange`: se pagó en otra moneda, y en ella van todos los importes. */
+export const newExpense = object({ id, kind: optional(kind), title: name, date, note: optional(note), payers, items: list(newItem, MAX_ITEMS), extras: optional(list(extra, MAX_EXTRAS)), exchange: optional(exchange) });
 
 /** Más corto que los demás: con la fecha detrás es el identificador de cada gasto. */
 const repeatId = text({ max: 50, pattern: /^[\w-]{1,50}$/ }), every = oneOf('week', 'month', 'year');
@@ -38,7 +41,7 @@ export const command = tagged({ id }, {
   'repeat.pause': { repeat: repeatId, paused: flag },
   'repeat.remove': { repeat: repeatId },
   'expense.create': { expense: newExpense },
-  'expense.edit': { expense: id, changes: object({ kind: optional(kind), title: optional(name), date: optional(date), note: optional(note), payers: optional(payers), items: optional(list(object({ id, name: optional(name), amount: optional(amount), shares: optional(shares) }), MAX_ITEMS)) }) },
+  'expense.edit': { expense: id, changes: object({ kind: optional(kind), title: optional(name), date: optional(date), note: optional(note), exchange: optional(nullable(exchange)), payers: optional(payers), items: optional(list(object({ id, name: optional(name), amount: optional(amount), shares: optional(shares) }), MAX_ITEMS)) }) },
   'expense.delete': { expense: id },
   'expense.restore': { expense: id },
   /** Sin `items`: las líneas que aún no tienen a nadie. */
@@ -69,7 +72,7 @@ const groupFields = { name, currency: oneOf(...CURRENCIES), createdAt: when, seq
 export const group: Shape<Group> = object({ id: groupId, ...groupFields });
 export const expense: Shape<ExpenseRecord> = object({
   id, kind, title: name, date, note, payers, items: list(object({ id, name, amount, shares }), MAX_ITEMS), extras: list(extra, MAX_EXTRAS),
-  deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq, repeat: optional(repeatId),
+  deleted: flag, weights: list(object({ member: id, weight }), MAX_MEMBERS), createdAt: when, seq, repeat: optional(repeatId), exchange: optional(nullable(exchange)),
 });
 const path = list(text({ max: 64 }), 6);
 export const clash = object({ path, expected: anything, current: anything });
@@ -87,6 +90,9 @@ export const result = object({ change: nullable(change), group, expense: nullabl
 /** Avisos en vivo. `watching`: quiénes tienen abierto el mismo gasto. */
 export const liveEvent: Shape<LiveEvent> = tagged({}, { changed: { seq }, watching: { members: list(id, MAX_MEMBERS) }, ping: {} });
 export const history = object({ changes: list(change, 100), more: flag });
+/** Un cambio y el día del que es. */
+export const rate = object({ exchange, date });
+export const rateQuery = object({ currency, date });
 const cents = integer(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 export const balanceSheet = object({ balances: list(object({ member: id, amount: cents }), 1000), transfers: list(object({ from: id, to: id, amount: cents }), 1000) });
 const link = text({ max: 1000 });

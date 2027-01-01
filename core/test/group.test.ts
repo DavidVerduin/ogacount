@@ -6,7 +6,7 @@ import { RuleError } from '../domain/rule.ts';
 const m = (id: string, x: Partial<Member> = {}): Member => ({ id, name: id, weight: 1, active: true, ...x }), make = (x: Partial<Group> = {}): Group => ({ id: 'g', name: 'Piso', currency: 'EUR', createdAt: 0, seq: 0, archived: false, members: [m('ana'), m('luis')], ...x });
 test('lo que un grupo no admite se explica', () => {
   const many = (n: number) => Array.from({ length: n }, (_, i) => m(`p${i}`)), bad: [Partial<Group>, RegExp][] = [
-    [{ name: '  ' }, /nombre al grupo/], [{ name: 'x'.repeat(81) }, /80 caracteres/], [{ currency: 'JPY' }, /moneda/], [{ members: many(51) }, /50 personas/], [{ members: [m('a'), m('a', { name: 'b' })] }, /mismo identificador/], [{ members: [m('a', { name: ' ' })] }, /Falta el nombre/], [{ members: [m('a', { name: 'x'.repeat(41) })] }, /40 caracteres/],
+    [{ name: '  ' }, /nombre al grupo/], [{ name: 'x'.repeat(81) }, /80 caracteres/], [{ currency: 'XXX' }, /moneda/], [{ members: many(51) }, /50 personas/], [{ members: [m('a'), m('a', { name: 'b' })] }, /mismo identificador/], [{ members: [m('a', { name: ' ' })] }, /Falta el nombre/], [{ members: [m('a', { name: 'x'.repeat(41) })] }, /40 caracteres/],
     [{ members: [m('a', { weight: -1 })] }, /a: coeficiente/], [{ members: [m('a', { weight: 1.5 })] }, /coeficiente/], [{ members: [m('a', { weight: 1_000_001 })] }, /coeficiente/], [{ members: [m('1', { name: 'Álex' }), m('2', { name: ' alex ' })] }, /Ya hay alguien que se llama/], [{ members: [] }, /participar/], [{ members: [m('a', { weight: 0 }), m('b', { active: false })] }, /participar/],
   ];
   for (const [x, message] of bad) assert.throws(() => checkGroup(make(x)), (e) => e instanceof RuleError && message.test(e.message), String(message));

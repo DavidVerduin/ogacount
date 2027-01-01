@@ -1,6 +1,7 @@
 /** Cada cambio contado con palabras: para el historial, y para cualquier otra aplicación que quiera decir qué ha pasado. */
 import { extraName, isTicket, totalOf, type Expense, type Extra, type Item, type Payer } from '../domain/expense.ts';
 import type { Member } from '../domain/group.ts';
+import { quoteText, type Exchange } from '../domain/exchange.ts';
 import { money } from '../domain/money.ts';
 import { same, type Clash, type Edit } from '../domain/patch.ts';
 import { everyName, type Repeat, type Rule } from '../domain/repeat.ts';
@@ -9,7 +10,7 @@ import type { Actor, Change } from './ports.ts';
 
 export interface Story { head: string; details: string[]; }
 /** De dónde salen los nombres: quién es cada uno, qué se repite y cómo es hoy el gasto. `day` escribe una fecha. */
-export interface Cast { members: readonly Pick<Member, 'id' | 'name'>[]; repeats?: readonly Pick<Repeat, 'id' | 'title'>[] | undefined; expense: Pick<Expense, 'kind' | 'items' | 'extras'> | null; currency: string; day: (date: string) => string; }
+export interface Cast { members: readonly Pick<Member, 'id' | 'name'>[]; repeats?: readonly Pick<Repeat, 'id' | 'title'>[] | undefined; expense: Pick<Expense, 'kind' | 'items' | 'extras' | 'exchange'> | null; currency: string; day: (date: string) => string; }
 /** Algo que otra persona cambió después: cómo está ahora y cómo volvería a estar. */
 export interface Dispute { what: string; now: string; back: string; }
 
@@ -24,7 +25,8 @@ const join = (s: string) => s.replace(/\b(de|a) el (?=impuesto|descuento)/, (_, 
 const portion = (w: number) => (w >= 100 ? `${(w / 100).toLocaleString('es-ES')} %` : `${w} ${w === 1 ? 'parte' : 'partes'}`);
 
 function narrator(edits: readonly Edit[], { members, repeats, expense, currency, day }: Cast) {
-  const cash = (c: number) => money(c, currency);
+  const swap = edits.find((e) => e.path[0] === 'exchange'), coinOf = (x: unknown) => (x as Exchange | null | undefined)?.currency ?? currency, after = coinOf(swap ? swap.after : expense?.exchange), before = swap ? coinOf(swap.before) : after;
+  let coin = after; const cash = (c: number) => money(c, coin);
   /** Lo añadido o quitado en este mismo cambio lleva su nombre dentro; el resto, como se llama hoy. */
   const inside = <T>(at: string, id: string) => { const e = edits.find((x) => x.path.length === 2 && x.path[0] === at && x.path[1] === id); return (e?.after ?? e?.before) as T | undefined; };
   const who = (id: string) => (members.find((m) => m.id === id) ?? inside<Member>('members', id))?.name ?? 'alguien';
@@ -59,6 +61,7 @@ function narrator(edits: readonly Edit[], { members, repeats, expense, currency,
       case 'payers': return ['Pagó', payers, 'nadie'];
       case 'date': return ['Fecha', day, 'sin fecha'];
       case 'note': return ['Nota', quote, 'sin nota'];
+      case 'exchange': return ['Moneda', (v: Exchange) => `${v.currency}, a ${quoteText(v, currency)}`, 'la del grupo'];
       case 'kind': return ['Tipo', (v: Expense['kind']) => KINDS[v], ''];
       case 'deleted': return ['Estado', (v) => (v ? 'borrado' : 'sin borrar'), ''];
       case 'archived': return ['Estado', (v) => (v ? 'archivado' : 'abierto'), ''];
@@ -67,6 +70,9 @@ function narrator(edits: readonly Edit[], { members, repeats, expense, currency,
   }
   const none = (v: unknown) => v === null || v === '';
   const say = (path: readonly string[], v: unknown) => { const [, words, empty] = field(path); return none(v) ? empty : words(v); };
+
+  /** Un valor de antes, en la moneda que tenía el gasto antes. */
+  const was = (path: readonly string[], v: unknown) => { coin = before; const s = say(path, v); coin = after; return s; };
 
   /** Quién se apunta y quién se quita, juntos por línea: «Entre todos» en diez líneas son diez renglones, no cincuenta. */
   function people(at: string, id: string, l: readonly Edit[]): string[] {
@@ -79,9 +85,9 @@ function narrator(edits: readonly Edit[], { members, repeats, expense, currency,
   }
   function plain(e: Edit): string {
     const [what] = field(e.path), top = e.path[0]!;
-    if (none(e.after)) return top === 'items' && !e.path[2] ? `Se quita la línea ${say(e.path, e.before)}` : top === 'extras' && !e.path[2] ? `Se quita ${THE[extra(e.path[1]!)]}, ${say(e.path, e.before)}` : `${what}: ${say(e.path, null)}`;
+    if (none(e.after)) return top === 'items' && !e.path[2] ? `Se quita la línea ${was(e.path, e.before)}` : top === 'extras' && !e.path[2] ? `Se quita ${THE[extra(e.path[1]!)]}, ${was(e.path, e.before)}` : `${what}: ${say(e.path, null)}`;
     if (e.path[2] === 'active') return `${what} ${say(e.path, e.after)}`;
-    return `${what === 'Línea' ? 'Línea nueva' : what}: ${say(e.path, e.after)}${none(e.before) ? '' : ` (antes, ${say(e.path, e.before)})`}`;
+    return `${what === 'Línea' ? 'Línea nueva' : what}: ${say(e.path, e.after)}${none(e.before) ? '' : ` (antes, ${was(e.path, e.before)})`}`;
   }
   function details(): string[] {
     const out = new Map<string, Edit[]>();
@@ -109,7 +115,7 @@ function repeats({ edits, undoes }: Change, n: ReturnType<typeof narrator>, day:
 }
 
 export function tell(c: Change, cast: Cast): Story {
-  const n = narrator(c.edits, cast), name = quote(c.title), flip = c.edits.find((e) => e.path[0] === 'deleted');
+  const fresh = c.type === 'expense.create' || c.type === 'repeat.run', n = narrator(c.edits, fresh && cast.expense ? { ...cast, expense: { ...cast.expense, exchange: null } } : cast), name = quote(c.title), flip = c.edits.find((e) => e.path[0] === 'deleted');
   if (c.batch) {
     const n = c.batch.length, what = `${n} ${n === 1 ? 'gasto' : 'gastos'}`, came = c.edits.filter((e) => e.path.length === 2 && e.path[0] === 'members').map((e) => (e.after as Member).name), add = came.length ? [`${some(came, 'Persona nueva', 'Personas nuevas')}: ${listed.format(came)}`] : [];
     return { head: !c.undoes ? `${n === 1 ? 'Importado' : 'Importados'} ${what}` : `${c.edits[0]!.after ? 'Deshecha' : 'Recuperada'} la importación de ${what}`, details: add };
@@ -120,7 +126,7 @@ export function tell(c: Change, cast: Cast): Story {
     if (c.edits.length === 1 && c.edits[0]!.path[0] === 'archived') return { head: c.edits[0]!.after ? 'Grupo archivado' : 'Grupo abierto de nuevo', details: [] };
     return added.length === c.edits.length ? { head: `${some(added, 'Persona nueva', 'Personas nuevas')}: ${listed.format(added)}`, details: [] } : { head: c.undoes ? 'Deshecho un cambio en el grupo' : 'Cambio en el grupo', details: n.details() };
   }
-  if (c.type === 'expense.create' || c.type === 'repeat.run') {
+  if (fresh) {
     const e = created(c.edits), total = Math.max(totalOf(e), e.payers.reduce((a, p) => a + (p.amount ?? 0), 0)), ticket = isTicket(e), payer = n.who(e.payers[0]?.member ?? '');
     if (e.kind === 'transfer') return { head: 'Pago nuevo', details: [`${payer} a ${n.who(e.items[0]?.shares[0]?.member ?? '')}, ${n.cash(total)}`] };
     return { head: `${c.type === 'repeat.run' ? 'Apuntado solo' : ticket ? 'Ticket nuevo' : e.kind === 'income' ? 'Ingreso nuevo' : 'Gasto nuevo'}: ${name}`, details: [`${n.cash(total)}, ${e.kind === 'income' ? 'cobró' : 'pagó'} ${e.payers.length > 1 ? n.payers(e.payers) : payer}`, ...(ticket && e.items.length ? [`${e.items.length} ${some(e.items, 'línea', 'líneas')}`] : [])] };
@@ -131,6 +137,10 @@ export function tell(c: Change, cast: Cast): Story {
   return { head: `${c.undoes ? 'Deshecho un cambio' : 'Cambio'} en ${name}`, details: n.details() };
 }
 
+/** El gasto de hoy con la moneda que tenía al hacerse `c`. `later`: los cambios que vinieron después, del más reciente al más antiguo. */
+export function atTheTime<T extends Pick<Expense, 'exchange'>>(expense: T, c: Pick<Change, 'expense'>, later: readonly Pick<Change, 'expense' | 'edits'>[]): T {
+  const next = later.flatMap((x) => (x.expense === c.expense ? x.edits : [])).filter((e) => e.path[0] === 'exchange').at(-1); return next ? { ...expense, exchange: next.before as Exchange | null } : expense;
+}
 /** Para elegir al deshacer: lo que otra persona cambió después de `c`. */
 export function disputes(c: Change, clashes: readonly Clash[], cast: Cast): Dispute[] {
   const n = narrator(c.edits, cast);

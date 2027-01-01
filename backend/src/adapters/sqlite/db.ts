@@ -21,24 +21,21 @@ export function openDb(file: string, { backups = 5, migrations = MIGRATIONS, max
   if (file !== ':memory:') raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
   const cache = new Map<string, StatementSync>();
   const stmt = (sql: string) => { let s = cache.get(sql); if (!s) cache.set(sql, (s = raw.prepare(sql))); return s; };
-  let queue: Promise<unknown> = Promise.resolve();
+  /** node:sqlite comparte una única conexión: se atiende de uno en uno, en orden de llegada. */
+  let queue: Promise<unknown> = Promise.resolve(); const turn = <T>(fn: () => Promise<T> | T): Promise<T> => { const next = queue.then(fn); queue = next.catch(() => {}); return next; };
   const db = {
     raw,
     get: (sql: string, ...a: SQLInputValue[]) => stmt(sql).get(...a) as Row | undefined,
     all: (sql: string, ...a: SQLInputValue[]) => stmt(sql).all(...a) as Row[],
     run: (sql: string, ...a: SQLInputValue[]) => stmt(sql).run(...a),
-    /** Transacción. node:sqlite comparte una única conexión: se atienden de una en una, en orden de llegada. */
-    tx<T>(fn: () => Promise<T> | T): Promise<T> {
-      const next = queue.then(async () => {
-        raw.exec('BEGIN IMMEDIATE');
-        try { const r = await fn(); raw.exec('COMMIT'); return r; }
-        catch (e) { if (raw.isTransaction) raw.exec('ROLLBACK'); throw e; } // sin sitio en el disco, SQLite ya lo ha deshecho por su cuenta
-      });
-      queue = next.catch(() => {});
-      return next;
-    },
-    /** Vacía el diario de escritura, que puede conservar páginas de lo ya borrado. */
-    flush: () => raw.exec('PRAGMA wal_checkpoint(TRUNCATE)'),
+    /** Transacción. */
+    tx: <T>(fn: () => Promise<T> | T): Promise<T> => turn(async () => {
+      raw.exec('BEGIN IMMEDIATE');
+      try { const r = await fn(); raw.exec('COMMIT'); return r; }
+      catch (e) { if (raw.isTransaction) raw.exec('ROLLBACK'); throw e; } // sin sitio en el disco, SQLite ya lo ha deshecho por su cuenta
+    }),
+    /** Vacía el diario de escritura, que puede conservar páginas de lo ya borrado. Con una transacción a medias no se puede: espera su turno. */
+    flush: () => turn(() => raw.exec('PRAGMA wal_checkpoint(TRUNCATE)')),
     close: () => raw.close(),
   };
   raw.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');

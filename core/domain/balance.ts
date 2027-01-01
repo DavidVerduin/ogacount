@@ -1,11 +1,11 @@
 /** Saldos y liquidación. Los saldos no se guardan: salen siempre de los gastos. */
-import { breakdown, type Expense } from './expense.ts';
+import { breakdown, inGroup, type Expense } from './expense.ts';
 import type { Cents } from './money.ts';
 
 /** Saldo de cada participante. Positivo: le deben. Negativo: debe. Suma siempre cero. */
 export function balances(expenses: readonly Expense[], members: readonly string[]): Map<string, Cents> {
   const out = new Map<string, Cents>(members.map((m) => [m, 0]));
-  for (const e of expenses) for (const [k, v] of breakdown(e).net) out.set(k, (out.get(k) ?? 0) + v);
+  for (const e of expenses) for (const [k, v] of breakdown(inGroup(e)).net) out.set(k, (out.get(k) ?? 0) + v);
   return out;
 }
 
@@ -16,8 +16,8 @@ export function balances(expenses: readonly Expense[], members: readonly string[
 export interface StatementLine { expense: string; credit: Cents; share: Cents; net: Cents; pending: Cents; }
 /** Todos los gastos que forman el saldo de alguien. La suma de `net` es exactamente su saldo. */
 export function statement(expenses: readonly Expense[], member: string): StatementLine[] {
-  return expenses.flatMap((e) => {
-    const b = breakdown(e), net = b.net.get(member);
+  return expenses.flatMap((x) => {
+    const e = inGroup(x), b = breakdown(e), net = b.net.get(member);
     if (net === undefined) return [];
     const sign = e.kind === 'income' ? -1 : 1, share = sign * (b.shares.get(member) ?? 0), credit = net + share, payer = e.payers.find((p) => p.member === member);
     return [{ expense: e.id, credit, share, net, pending: (payer ? sign * (payer.amount ?? b.total) : 0) - credit }];

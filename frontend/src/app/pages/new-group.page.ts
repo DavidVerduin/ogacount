@@ -1,19 +1,18 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { CURRENCIES } from '@core/domain/group';
+import { currencyList } from '../core/amount';
 import { ApiError, newId, post } from '../core/api';
 import { Session } from '../core/session';
 import { Toast } from '../core/toast';
 import { Icon } from '../ui/icon';
 import { Topbar } from '../ui/topbar';
 
-const names = new Intl.DisplayNames('es', { type: 'currency' });
 @Component({
   selector: 'page-new-group', imports: [FormsModule, RouterLink, Icon, Topbar], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<ui-topbar back="/" heading="Grupo nuevo"/><main class="page"><form (ngSubmit)="create()">
     <section class="panel"><label class="field"><span>Nombre del grupo</span><input name="g" [(ngModel)]="name" maxlength="80" placeholder="Viaje, piso, cena…" autocomplete="off" required></label>
-      <label class="field"><span>Moneda</span><select name="c" [(ngModel)]="currency">@for (c of currencies; track c[0]) { <option [value]="c[0]">{{ c[1] }}</option> }</select></label></section>
+      <label class="field"><span>Moneda</span><select name="c" [(ngModel)]="currency">@for (c of currencies; track c.code) { <option [value]="c.code">{{ c.name }}</option> }</select></label></section>
     <section class="panel"><h2>Quiénes sois</h2><label class="field"><span>Tu nombre</span><input name="m" [(ngModel)]="me" maxlength="40" autocomplete="nickname" required></label>
       @if (people().length) { <ul>@for (p of people(); track p) { <li><span class="grow">{{ p }}</span><button class="btn ghost icon" type="button" (click)="remove(p)" [attr.aria-label]="'Quitar a ' + p"><ui-icon name="close"/></button></li> }</ul> }
       <div class="add"><label class="field"><span>Añadir a alguien</span><input #other name="o" [(ngModel)]="next" (ngModelChange)="error.set('')" maxlength="40" autocomplete="off" enterkeyhint="next" (keydown.enter)="$event.preventDefault(); add()"></label><button class="btn" type="button" (click)="add()"><ui-icon name="plus"/>Añadir</button></div>
@@ -26,7 +25,7 @@ const names = new Intl.DisplayNames('es', { type: 'currency' });
 })
 export class NewGroupPage {
   private readonly router = inject(Router); private readonly toast = inject(Toast); private readonly other = viewChild.required<ElementRef<HTMLInputElement>>('other'); private readonly id = newId();
-  readonly currencies = CURRENCIES.map((c) => [c, `${names.of(c)} (${c})`]); readonly people = signal<string[]>([]); readonly error = signal(''); readonly wrong = signal(''); readonly busy = signal(false);
+  readonly currencies = currencyList(['EUR']); readonly people = signal<string[]>([]); readonly error = signal(''); readonly wrong = signal(''); readonly busy = signal(false);
   name = ''; currency = 'EUR'; next = ''; me = inject(Session).user()?.displayName ?? '';
   add() {
     const n = this.next.trim(); this.error.set(''); if (!n) return;

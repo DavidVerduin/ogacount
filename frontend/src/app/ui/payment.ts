@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import type { Member } from '@core/domain/group';
-import { money } from '@core/domain/money';
+import { decimalsOf, money } from '@core/domain/money';
 import type { Transfer } from '@core/domain/balance';
 import { plain, readAmount } from '../core/amount';
 import { today } from '../core/when';
@@ -17,16 +17,16 @@ export type Payment = Transfer & { date: string };
   styles: `form{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem} .two{display:flex;flex-wrap:wrap;gap:.6rem} .two .field{flex:1 1 9rem;min-width:0} p:empty{display:none}`,
 })
 export class PaymentForm {
-  readonly members = input.required<readonly Member[]>(); /** Lo que se propone, o el pago que se modifica. */ readonly start = input.required<Partial<Payment>>(); readonly old = input(false); readonly currency = input('EUR'); /** Pagos que faltan, sin contar este. */ readonly pending = input<readonly Transfer[]>([]); readonly busy = input(false);
+  readonly members = input.required<readonly Member[]>(); /** Lo que se propone, o el pago que se modifica. */ readonly start = input.required<Partial<Payment>>(); readonly old = input(false); readonly currency = input('EUR'); private readonly decimals = computed(() => decimalsOf(this.currency())); /** Pagos que faltan, sin contar este. */ readonly pending = input<readonly Transfer[]>([]); readonly busy = input(false);
   readonly saved = output<Payment>(); readonly removed = output<void>(); readonly error = signal('');
-  readonly from = linkedSignal(() => this.start().from ?? this.members()[0]?.id ?? ''); readonly to = linkedSignal(() => this.start().to ?? this.members().find((m) => m.id !== this.from())?.id ?? ''); readonly amount = linkedSignal(() => (this.start().amount ? plain(this.start().amount!) : '')); readonly date = linkedSignal(() => this.start().date ?? today());
+  readonly from = linkedSignal(() => this.start().from ?? this.members()[0]?.id ?? ''); readonly to = linkedSignal(() => this.start().to ?? this.members().find((m) => m.id !== this.from())?.id ?? ''); readonly amount = linkedSignal(() => (this.start().amount ? plain(this.start().amount!, this.decimals()) : '')); readonly date = linkedSignal(() => this.start().date ?? today());
   /** Qué queda después, si es uno de los pagos sugeridos. */
   readonly after = computed(() => {
-    const due = this.pending().find((t) => t.from === this.from() && t.to === this.to())?.amount, paid = readAmount(this.amount()); if (!due || !paid) return '';
+    const due = this.pending().find((t) => t.from === this.from() && t.to === this.to())?.amount, paid = readAmount(this.amount(), this.decimals()); if (!due || !paid) return '';
     return paid === due ? 'Con esto queda pagado del todo.' : paid < due ? `Quedarán ${money(due - paid, this.currency())} por pagar.` : `Son ${money(paid - due, this.currency())} más de lo que falta.`;
   });
   send() {
-    const amount = readAmount(this.amount()); this.error.set(!amount ? 'Escribe cuánto ha pagado' : this.from() === this.to() ? 'Elige a dos personas distintas' : '');
+    const amount = readAmount(this.amount(), this.decimals()); this.error.set(!amount ? 'Escribe cuánto ha pagado' : this.from() === this.to() ? 'Elige a dos personas distintas' : '');
     if (!this.error()) this.saved.emit({ from: this.from(), to: this.to(), amount: amount!, date: this.date() });
   }
 }

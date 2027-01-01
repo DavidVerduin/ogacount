@@ -3,6 +3,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import type { LiveEvent } from '@core/application/live';
 import type { ExpenseRecord } from '@core/application/ports';
 import { money } from '@core/domain/money';
+import { coinOf } from './amount';
 import { ApiError } from './api';
 import { Data } from './data';
 import { Here } from './here';
@@ -54,13 +55,13 @@ export class Live {
   /** Qué ha cambiado que no sea de quien mira: se resalta y, si es el precio de algo en lo que pone un importe fijo, se avisa. */
   private compare(now: readonly ExpenseRecord[]) {
     const group = this.data.group(), { expenses: before } = this.known, same = this.known.group === group?.id; this.known = { group: group?.id ?? '', expenses: new Map(now.map((e) => [e.id, e])) }; if (!same || !group) return;
-    const changed: string[] = [], cash = (c: number) => money(c, group.currency);
+    const changed: string[] = [];
     for (const e of now) {
-      const old = before.get(e.id); if (!old || old === e) continue;
+      const old = before.get(e.id); if (!old || old === e) continue; const cash = (c: number) => money(c, coinOf(e, group.currency));
       for (const i of e.items) {
         const was = old.items.find((x) => x.id === i.id); if (JSON.stringify(was) === JSON.stringify(i) || this.data.busy(e.id, i.id)) continue;
         changed.push(i.id); const mine = i.shares.find((s) => s.member === this.me() && s.mode === 'fixed');
-        if (was && was.amount !== i.amount && mine) this.toast.show(`${this.url().includes(e.id) ? '' : `${e.title}: `}«${i.name}» ha pasado de ${cash(was.amount)} a ${cash(i.amount)}. Tú sigues poniendo ${cash(mine.value)}`);
+        if (was && was.amount !== i.amount && mine && coinOf(old, group.currency) === coinOf(e, group.currency)) this.toast.show(`${this.url().includes(e.id) ? '' : `${e.title}: `}«${i.name}» ha pasado de ${cash(was.amount)} a ${cash(i.amount)}. Tú sigues poniendo ${cash(mine.value)}`);
       }
     }
     if (!changed.length) return;

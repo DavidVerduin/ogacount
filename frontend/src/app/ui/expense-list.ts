@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { balances } from '@core/domain/balance';
-import { breakdown, isTicket } from '@core/domain/expense';
+import { breakdown, inGroup, isTicket } from '@core/domain/expense';
 import { fold } from '@core/domain/group';
-import { money } from '@core/domain/money';
+import { decimalsOf, money } from '@core/domain/money';
 import type { ExpenseRecord } from '@core/application/ports';
-import { plain } from '../core/amount';
+import { coinOf, plain } from '../core/amount';
 import { Data } from '../core/data';
 import { missing, whoPaid } from '../core/describe';
 import { Here } from '../core/here';
@@ -39,14 +39,14 @@ export class ExpenseList {
   /** Por nombre, nota, líneas, personas o importe, sin mirar tildes ni mayúsculas. */
   readonly found = computed(() => {
     const words = fold(this.query()).split(/\s+/).filter(Boolean); if (!words.length) return this.all();
-    return this.all().filter((e) => { const text = fold([e.title, e.note, ...e.items.map((i) => i.name), ...e.payers.map((p) => this.name(p.member)), plain(breakdown(e).total)].join(' ')); return words.every((w) => text.includes(w.replace('.', ','))); });
+    return this.all().filter((e) => { const text = fold([e.title, e.note, ...e.items.map((i) => i.name), ...e.payers.map((p) => this.name(p.member)), plain(breakdown(inGroup(e)).total, decimalsOf(this.currency())), ...(e.exchange ? [plain(breakdown(e).total, decimalsOf(e.exchange.currency)), e.exchange.currency] : [])].join(' ')); return words.every((w) => text.includes(w.replace('.', ','))); });
   });
   readonly days = computed(() => {
     const out: { date: string; name: string; list: ReturnType<ExpenseList['row']>[] }[] = [];
     for (const e of this.found().slice(0, this.limit())) { if (out.at(-1)?.date !== e.date) out.push({ date: e.date, name: dayName(e.date), list: [] }); out.at(-1)!.list.push(this.row(e)); }
     return out;
   });
-  private row(e: ExpenseRecord) { const b = breakdown(e), v = b.shares.get(this.me() ?? ''), cash = (c: number) => money(c, this.currency()); const ticket = isTicket(e), pay = e.kind === 'transfer', who = whoPaid(e, this.me(), this.name), g = this.group().id; return { id: e.id, repeat: e.repeat, link: pay ? ['/g', g, 'saldos'] : ['/g', g, ticket ? 'ticket' : 'gasto', e.id], query: pay ? { pago: e.id } : null, missing: ticket ? missing(b, cash).join(' · ') : '', title: pay ? who : e.title, total: cash(b.total), who: pay ? e.title : who, mine: pay ? '' : v ? `Tu parte ${cash(v)}` : 'No participas' }; }
+  private row(e: ExpenseRecord) { const own = breakdown(e), b = e.exchange ? breakdown(inGroup(e)) : own, v = b.shares.get(this.me() ?? ''), cash = (c: number) => money(c, this.currency()), coin = (c: number) => money(c, coinOf(e, this.currency())); const ticket = isTicket(e), pay = e.kind === 'transfer', who = whoPaid(e, this.me(), this.name), g = this.group().id; return { id: e.id, repeat: e.repeat, link: pay ? ['/g', g, 'saldos'] : ['/g', g, ticket ? 'ticket' : 'gasto', e.id], query: pay ? { pago: e.id } : null, missing: ticket ? missing(own, coin).join(' · ') : '', title: pay ? who : e.title, total: cash(b.total), who: pay ? e.title : e.exchange ? `${who} · ${coin(own.total)}` : who, mine: pay ? '' : v ? `Tu parte ${cash(v)}` : 'No participas' }; }
   find(q: string) { this.query.set(q); this.limit.set(PAGE); }
   more() { this.limit.update((n) => n + PAGE); }
 }

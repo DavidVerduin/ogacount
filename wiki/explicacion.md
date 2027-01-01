@@ -17,6 +17,7 @@ En «Crear un grupo», pulsa «Traer de Tricount» y pega el enlace que da Trico
 2. Dices quién eres y aceptas. Hasta entonces no se guarda nada.
 
 - **Cada uno queda con lo que tenía,** al céntimo. Lo repartido por partes sigue por partes: si corriges un importe, se vuelve a repartir solo.
+- **Lo pagado en otra moneda** conserva su importe original y su cambio.
 - **Si allí se sigue apuntando,** «Buscar gastos nuevos», en los ajustes del grupo, trae solo lo que falta. Lo que ya estaba no se duplica, y lo que borraste aquí no vuelve.
 - **Se deshace de una vez** desde el historial.
 - **En Tricount no cambia nada:** solo se lee. Las fotos de los gastos no se traen.
@@ -32,6 +33,17 @@ Importe, nombre y «Guardar». Ya viene puesto que pagas tú, hoy y entre todos;
 - **Si cierras a medias,** al volver sigues donde lo dejaste.
 
 En la lista, cada gasto enseña tu parte. El buscador mira nombres, notas, personas e importes. Toca un gasto para cambiarlo, duplicarlo o borrarlo.
+
+## Otra moneda
+Toca el símbolo que hay junto al importe y elige en qué moneda se pagó. Escribe el importe tal como viene en el recibo: debajo ves cuánto es en la moneda del grupo.
+
+- **El cambio del día** se busca solo. Si sabes lo que te cobró el banco, escríbelo en «En total» y manda eso.
+- **Los saldos no bailan:** el cambio se guarda con el gasto y solo se mueve si alguien lo corrige. Queda en el historial.
+- **De viaje:** después del primero, aparece al lado un botón con esa moneda. Cambiar es un toque.
+- **En un ticket,** las líneas van en la moneda del ticket y «Te tocan», en la del grupo.
+- **Sin conexión,** o si no se encuentra el cambio, propone el último que usasteis o lo escribes tú.
+
+Los pagos entre vosotros y lo que se repite van siempre en la moneda del grupo.
 
 ## Lo que se repite
 El alquiler, internet, el gimnasio… Al apuntar el gasto, cambia «No se repite» por cada semana, cada mes o cada año, y guarda. A partir de ahí se apunta solo.

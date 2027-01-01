@@ -23,6 +23,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     maxDbMb: int(env['MAX_DB_MB'], 1024),
     /** Dónde pedir que se lea un grupo de Tricount: la puerta. Vacío, no se puede importar. */
     tricountUrl: env['TRICOUNT_URL'] || '',
+    /** Dónde preguntar a cuánto está una moneda. Si no se dice, a la misma puerta. */
+    ratesUrl: env['RATES_URL'] ?? env['TRICOUNT_URL'] ?? '',
     /** Lo pone la imagen al construirse: la aplicación de Android lo compara con el suyo para avisar de que hay otra versión. */
     apkCode: int(env['APK_CODE'], 0),
     backupsKept: int(env['MIGRATION_BACKUPS'], 5),

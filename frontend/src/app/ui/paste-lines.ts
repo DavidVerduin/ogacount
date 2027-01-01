@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
-import { money } from '@core/domain/money';
+import { decimalsOf, money } from '@core/domain/money';
 import { parseLine, type ParsedLine } from '@core/domain/receipt';
 
 /** Pegar o escribir un ticket entero: un renglón por línea. Enseña qué ha entendido antes de añadir nada. */
@@ -12,6 +12,6 @@ import { parseLine, type ParsedLine } from '@core/domain/receipt';
 })
 export class PasteLines {
   readonly start = input(''); readonly currency = input('EUR'); readonly lines = output<ParsedLine[]>(); readonly text = linkedSignal(() => this.start());
-  private readonly rows = computed(() => this.text().split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, line: parseLine(t) })));
+  private readonly rows = computed(() => this.text().split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, line: parseLine(t, decimalsOf(this.currency())) })));
   readonly good = computed(() => this.rows().flatMap((r) => (r.line ? [r.line] : []))); readonly bad = computed(() => this.rows().filter((r) => !r.line).map((r) => r.t)); readonly sum = computed(() => money(this.good().reduce((a, l) => a + l.amount, 0), this.currency()));
 }

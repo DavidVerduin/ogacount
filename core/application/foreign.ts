@@ -1,7 +1,8 @@
 /** Traer un grupo de otra aplicación: se lee, se enseña cómo quedaría y solo entonces se guarda, entero o nada. Si se repite, entra solo lo nuevo. */
-import { breakdown, checkExpense, MAX_NAME, MAX_NOTE } from '../domain/expense.ts';
+import { breakdown, checkExpense, inGroup, MAX_NAME, MAX_NOTE } from '../domain/expense.ts';
 import { checkGroup, checkOpen, fold, MAX_MEMBER_NAME, weightsOf, type Group, type Member } from '../domain/group.ts';
 import { balances } from '../domain/balance.ts';
+import { money } from '../domain/money.ts';
 import { diff } from '../domain/patch.ts';
 import { rule, RuleError } from '../domain/rule.ts';
 import { portion, type Share } from '../domain/split.ts';
@@ -31,10 +32,22 @@ export function sameSplit({ id, amount, shares }: Pick<ForeignEntry, 'id' | 'amo
   return { id: `${id}-0`, shares: shares.filter((s) => s.amount > 0).map((s) => ({ member: s.member, mode: 'fixed', value: s.amount })) };
 }
 
+/** El gasto en la moneda en que se pagó, si al convertirlo cada uno queda con el importe que tenía allí. */
+function original(out: ExpenseRecord, { id, amount, shares, local }: ForeignEntry): ExpenseRecord | null {
+  if (!local || !amount) return null;
+  const parts = shares.flatMap((s, i): Share[] => (s.weight ? [{ member: s.member, mode: 'weight', value: s.weight }] : local.shares[i] ? [{ member: s.member, mode: 'fixed', value: local.shares[i]! }] : [])), exchange = { currency: local.currency, from: local.amount, to: amount };
+  for (let i = 0; i < TRIES; i++) {
+    const e = { ...out, items: [{ id: `${id}-${i}`, name: '', amount: local.amount, shares: parts }], exchange }, sums = breakdown(inGroup(e)).shares; if (shares.every((s) => (sums.get(s.member) ?? 0) === s.amount)) return e;
+    if (!parts.some((s) => s.mode === 'weight')) break;
+  }
+  return null;
+}
+
 function translate(e: ForeignEntry, g: Group): ExpenseRecord {
-  const title = e.title.trim() || UNTITLED[e.kind], note = clip([...(title.length > MAX_NAME ? [title] : []), ...e.remarks].join('\n'), MAX_NOTE), { id, shares } = sameSplit(e);
-  const out: ExpenseRecord = { id: e.id, kind: e.kind, title: clip(title, MAX_NAME), date: e.date, note, payers: [{ member: e.payer, amount: null }], items: [{ id, name: '', amount: e.amount, shares }], extras: [], deleted: false, weights: weightsOf(g), createdAt: e.at, seq: 0 };
-  try { checkExpense(out, new Set(g.members.map((m) => m.id)), g.currency); rule(!breakdown(out).unassigned, 'las partes no suman el total'); }
+  const title = e.title.trim() || UNTITLED[e.kind], noteOf = (...more: string[]) => clip([...(title.length > MAX_NAME ? [title] : []), ...e.remarks, ...more].join('\n'), MAX_NOTE), note = noteOf(), { id, shares } = sameSplit(e);
+  const plain: ExpenseRecord = { id: e.id, kind: e.kind, title: clip(title, MAX_NAME), date: e.date, note, payers: [{ member: e.payer, amount: null }], items: [{ id, name: '', amount: e.amount, shares }], extras: [], deleted: false, weights: weightsOf(g), createdAt: e.at, seq: 0 };
+  const out = original(plain, e) ?? (e.local ? { ...plain, note: noteOf(`Importe original: ${money(e.local.amount, e.local.currency)}`) } : plain);
+  try { checkExpense(out, new Set(g.members.map((m) => m.id)), g.currency); rule(!breakdown(inGroup(out)).unassigned, 'las partes no suman el total'); }
   catch (x) { if (x instanceof RuleError) throw new RuleError(`No se puede importar «${out.title}», del ${e.date}: ${x.message}`); throw x; }
   return out;
 }
@@ -61,7 +74,7 @@ function planOf(f: Foreign, before: Group, all: readonly ExpenseRecord[]): Plan 
 const edits = ({ before, group }: Plan) => [flip(false), ...diff(groupContent(before), groupContent(group))];
 
 function preview({ before, group, all, fresh }: Plan, title: string, mine: boolean): ForeignPreview {
-  const known = new Set(before.members.map((m) => m.id)), sums = balances([...all.filter((e) => !e.deleted), ...fresh], []), days = fresh.map((e) => e.date).sort(), total = (e: ExpenseRecord) => e.items[0]!.amount, spent = (kind: string) => fresh.filter((e) => e.kind === kind).reduce((a, e) => a + total(e), 0), transfers = fresh.filter((e) => e.kind === 'transfer').length;
+  const known = new Set(before.members.map((m) => m.id)), sums = balances([...all.filter((e) => !e.deleted), ...fresh], []), days = fresh.map((e) => e.date).sort(), total = (e: ExpenseRecord) => inGroup(e).items[0]!.amount, spent = (kind: string) => fresh.filter((e) => e.kind === kind).reduce((a, e) => a + total(e), 0), transfers = fresh.filter((e) => e.kind === 'transfer').length;
   return {
     title, currency: group.currency as 'EUR', group: mine ? { id: group.id, name: group.name } : null, members: group.members.filter((m) => m.active || sums.get(m.id)).map((m) => ({ id: m.id, name: m.name, balance: sums.get(m.id) ?? 0, fresh: !known.has(m.id) })),
     expenses: fresh.length - transfers, transfers, spent: spent('expense') - spent('income'), from: days[0] ?? null, to: days.at(-1) ?? null,
