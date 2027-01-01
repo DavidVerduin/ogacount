@@ -12,6 +12,7 @@ import { forgetGroup } from '../core/seen';
 import { Visits } from '../core/visits';
 import { Here } from '../core/here';
 import { Session } from '../core/session';
+import { native } from '../core/native';
 import { saveFile } from '../core/share';
 import { Toast } from '../core/toast';
 import { today } from '../core/when';
@@ -60,8 +61,10 @@ export class GroupSettingsPage {
   }
   async renew() { if (await this.toast.try(() => post(`/groups/${this.group()}/invitation`, { closeSessions: this.close }), 'Contraseña cambiada')) { this.lock.update((n) => n + 1); this.close = false; } }
   private file(kind: string, end: string) { return `Ogacount - ${this.data.group()!.name} - ${kind}${today()}.${end}`; }
-  sheetOf() { saveFile(this.file('', 'csv'), toCsv(this.data.group()!, this.data.expenses()), 'text/csv;charset=utf-8'); }
-  copyOf() { return this.toast.try(async () => saveFile(this.file('copia ', 'json'), JSON.stringify(await get(`/groups/${this.group()}/export`)), 'application/json')); }
+  /** En el navegador, la descarga ya se ve. */
+  private async save(...x: Parameters<typeof saveFile>) { if ((await saveFile(...x)) && native) this.toast.show('Guardado'); }
+  sheetOf() { return this.toast.try(() => this.save(this.file('', 'csv'), toCsv(this.data.group()!, this.data.expenses()), 'text/csv;charset=utf-8')); }
+  copyOf() { return this.toast.try(async () => this.save(this.file('copia ', 'json'), JSON.stringify(await get(`/groups/${this.group()}/export`)), 'application/json')); }
   async remove() {
     const id = this.group(); this.busy.set(true); const ok = await this.toast.try(() => del(`/groups/${id}`)); this.busy.set(false); if (!ok) return;
     this.erase(id); await this.router.navigateByUrl('/'); this.toast.show('Grupo borrado', false, { name: 'Deshacer', run: () => void this.toast.try(async () => { await post(`/groups/${id}/recover`); await this.router.navigate(['/g', id]); }, 'Grupo recuperado') });

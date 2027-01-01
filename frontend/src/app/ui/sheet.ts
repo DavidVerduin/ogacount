@@ -5,7 +5,7 @@ import { Icon } from './icon';
 @Component({
   selector: 'ui-sheet', imports: [Icon], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<dialog #d (close)="closed.emit()" (click)="outside($event)" [attr.aria-label]="heading()"><div class="box"><header><h2 class="grow">{{ heading() }}</h2><button class="btn ghost icon" type="button" (click)="d.close()" aria-label="Cerrar"><ui-icon name="close"/></button></header><ng-content/></div></dialog>`,
-  styles: `dialog{border:0;padding:0;color:var(--text);background:var(--surface);width:100%;max-width:560px;max-height:88dvh;margin:auto auto 0;border-radius:var(--r) var(--r) 0 0;overflow-y:auto;overscroll-behavior:contain} dialog::backdrop{background:rgb(0 0 0/.45)} .box{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;padding:.6rem 1.1rem calc(1.2rem + env(safe-area-inset-bottom))} header{display:flex;align-items:center;position:sticky;top:0;background:var(--surface);z-index:1}
+  styles: `dialog{border:0;padding:0;color:var(--text);background:var(--surface);width:100%;max-width:560px;max-height:88dvh;margin:auto auto 0;border-radius:var(--r) var(--r) 0 0;overflow-y:auto;overscroll-behavior:contain} dialog::backdrop{background:rgb(0 0 0/.45)} .box{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;padding:.6rem 1.1rem calc(1.2rem + var(--bottom))} header{display:flex;align-items:center;position:sticky;top:0;background:var(--surface);z-index:1}
     @media(min-width:720px){dialog{margin:auto;border-radius:var(--r)}}`,
 })
 export class Sheet {

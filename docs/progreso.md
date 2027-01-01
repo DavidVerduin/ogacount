@@ -20,14 +20,16 @@ Punto de entrada para continuar si la sesión se corta. Se actualiza en cada PR.
 | T25 | Proteger cómo se construye y se actualiza | Fusionada |
 | T26 | Copias automáticas | Fusionada |
 | T12 | Importar de Tricount | Fusionada |
-| T16 | Uso sin conexión | En PR |
+| T16 | Uso sin conexión | Fusionada |
+| T28 | Aplicación de Android | En PR |
 | T11 | Publicar en internet e instalar | Aparcada por el propietario: de momento, Tailscale normal |
 | T13 | Foto del ticket | Espera al propietario |
 
-Después van, en este orden: la aplicación de Android (T28), el tutorial (T29), el retoque visual como en Ogaspendio (T30), T17, T18, T19, T20 y T15. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
+Después van, en este orden: el tutorial (T29), el retoque visual como en Ogaspendio (T30), T17, T18, T19, T20 y T15. La T31 son las alertas de dependencias de Stryker. El propietario dio el visto bueno a todas el 2027-01-01. Ninguna espera ya a la T11. La T22 pide al menos dos semanas de uso real.
 
 ## Pendiente del propietario
 - Importar su grupo de Tricount desde «Grupo nuevo» (T12).
+- Instalar la aplicación de Android (`wiki/instalar.md`) y guardar fuera del servidor una copia de su clave de firma (T28).
 - Tailscale Funnel (T11) está aparcado. Si se retoma, irá en un contenedor propio que llame a la entrada `PUBLIC_PORT`.
 - Para T13, una clave de la API de Claude y unos 10 tickets reales.
 
@@ -39,5 +41,6 @@ Después van, en este orden: la aplicación de Android (T28), el tutorial (T29),
 - Lo que se importa de Tricount no se corrige después aunque allí cambie: solo entran gastos nuevos. Lo que se borra aquí no vuelve.
 - Las categorías y las otras monedas de Tricount quedan en la nota hasta T18 y T19.
 - Sin conexión, si dos personas cambian el mismo dato (el precio de una línea, por ejemplo), queda lo último que llega al servidor. Lo otro sigue en el historial y se puede recuperar.
-- En el navegador, sin conexión se sigue con la aplicación ya abierta. Abrirla desde cero sin conexión solo funcionará con la aplicación de Android: un navegador solo lo permite con HTTPS.
+- En el navegador, sin conexión se sigue con la aplicación ya abierta. Abrirla desde cero sin conexión solo funciona con la aplicación de Android: un navegador solo lo permite con HTTPS.
+- La aplicación de Android habla con un solo servidor a la vez. Cambiar cierra la sesión anterior.
 - Crear un grupo exige cuenta; participar, no. Se puede cambiar.

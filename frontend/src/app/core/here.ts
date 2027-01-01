@@ -1,9 +1,9 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import type { Lobby } from '@core/application/contract';
-import { ApiError, newId, post, put } from './api';
+import { ApiError, newId, online, post, put } from './api';
 import { Data } from './data';
-import { forgetGroup, latest, lobbyKey, remember } from './seen';
+import { forgetGroup, latest, lobbyKey, recall, remember } from './seen';
 import { Session } from './session';
 
 /** El grupo abierto y quién soy en él. */
@@ -17,9 +17,14 @@ export class Here {
     if (this.lobby()?.id !== group) this.lobby.set(null);
     try { this.lobby.set(await latest<Lobby>(lobbyKey(group), `/groups/${group}/me`)); }
     catch (e) { const status = e instanceof ApiError ? e.status : 0; if (status === 401 || status === 404) void forgetGroup(group); if (status !== 401) throw e; this.lobby.set(null); } // quien ya no está dentro tampoco lo ve sin conexión
-    return this.lobby();
+    void this.listed(); return this.lobby();
   }
-  private set(l: Lobby) { this.lobby.set(l); void remember(lobbyKey(l.id), l); }
+  private set(l: Lobby) { this.lobby.set(l); void remember(lobbyKey(l.id), l); void this.listed(); }
+  /** A un grupo se puede llegar por su enlace, sin pasar por la lista. Se guarda también, para encontrarlo al abrir la aplicación sin conexión. */
+  private async listed() {
+    const l = this.lobby(); if (!l?.me || !online()) return;
+    const old = await recall<{ groups: { id: string; me: string | null }[] }>('lista'); if (!old?.groups.some((g) => g.id === l.id && g.me === l.me)) await latest('lista', '/groups').catch(() => {});
+  }
   async enter(group: string, password: string) { this.set(await post<Lobby>(`/groups/${group}/enter`, { password })); await this.session.refresh(); }
   async choose(member: string) { this.set(await put<Lobby>(`/groups/${this.lobby()!.id}/me`, { member })); }
   /** Añadirse a la lista y elegirse. */

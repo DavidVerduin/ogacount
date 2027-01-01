@@ -30,7 +30,7 @@ class Pinned(unittest.TestCase):
     def test_permisos_minimos(self):
         for f in WORKFLOWS: self.assertRegex(f.read_text(), r'(?m)^permissions: \{contents: read\}$', f.name)
         writes = [l.strip() for f in WORKFLOWS for l in f.read_text().splitlines() if ': write' in l]
-        self.assertEqual(len(writes), 1, 'solo el trabajo que publica la imagen puede escribir')
+        self.assertEqual(sorted(re.sub(r'\s*#.*', '', w) for w in writes), ['permissions: {contents: read, packages: write}', 'permissions: {contents: write}'], 'solo escriben los trabajos que publican la imagen y la aplicación de Android')
 
     def test_misma_imagen_del_navegador(self):
         images = {m for f in (ROOT / 'scripts/dev.sh', ROOT / '.github/workflows/ci.yml') for m in re.findall(r'mcr\.microsoft\.com/playwright:\S+', f.read_text())}

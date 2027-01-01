@@ -5,12 +5,12 @@ import { joinWeight, weightsFor } from '@core/domain/group';
 import { money } from '@core/domain/money';
 import { lineName, parseLine, type ParsedLine } from '@core/domain/receipt';
 import { plain } from '../core/amount';
-import { get, newId, type LiveOrder } from '../core/api';
+import { get, newId, origin, type LiveOrder } from '../core/api';
 import { Data } from '../core/data';
 import { missing, whoPaid } from '../core/describe';
 import { Here } from '../core/here';
 import { Live } from '../core/live';
-import { copy, share } from '../core/share';
+import { canShare, copy, share } from '../core/share';
 import { Toast } from '../core/toast';
 import { IDLE, Usage, type Track } from '../core/usage';
 import { dayName } from '../core/when';
@@ -44,7 +44,7 @@ import { Dock } from '../ui/dock';
   styles: `.page{padding-bottom:8rem} .seen{min-height:1.3rem} .fresh{animation:fresh 1.6s ease-out} @keyframes fresh{from{background:var(--raised)}} .head{display:grid;gap:.5rem} .big{font-size:1.9rem} .miss{color:var(--warn);font-weight:600} .track{height:10px;border-radius:99px;background:var(--raised);overflow:hidden} .track i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .2s}
     .lines{list-style:none;padding:.2rem .4rem .2rem .2rem;gap:0} li{display:flex;align-items:center} li+li{border-top:1px solid var(--line)} .line{flex:1;min-width:0;display:flex;align-items:center;gap:.8rem;min-height:64px;padding:.6rem .4rem .6rem .8rem;border:0;background:none;text-align:left;border-radius:14px} button.line:active{background:var(--raised)} .line .grow,.line .r{display:grid;overflow-wrap:anywhere} .line .r{text-align:right;flex:none;max-width:45%} .tick{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-size:.85rem} [aria-pressed=true] .tick{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)} .still .tick{visibility:hidden}
     .new{display:flex;flex-wrap:wrap;gap:.6rem} .new .input{flex:3 1 8rem;width:auto;min-width:0} .new .num{flex:1 1 5rem;text-align:right} .new .btn{color:var(--accent-ink)} .acts{display:flex;flex-wrap:wrap;gap:.6rem} .acts .btn{flex:1 1 auto}
-    footer{position:fixed;inset:auto 0 0;background:var(--surface);border-top:1px solid var(--line);padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom))} footer div{max-width:688px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem 1rem} footer output{font-size:1.1rem} footer b{font-size:1.35rem}`,
+    footer{position:fixed;inset:auto 0 0;background:var(--surface);border-top:1px solid var(--line);padding:.6rem 1rem calc(.6rem + var(--bottom))} footer div{max-width:688px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem 1rem} footer output{font-size:1.1rem} footer b{font-size:1.35rem}`,
 })
 export class TicketPage implements OnInit {
   private readonly usage = inject(Usage); trip: Track<'ticket'> = IDLE;
@@ -103,8 +103,8 @@ export class TicketPage implements OnInit {
   async invite() {
     this.trip.tap('share');
     await this.toast.try(async () => {
-      const { password } = await get<{ password: string }>(`/groups/${this.group()}/invitation`), text = `Apúntate a lo tuyo en «${this.ticket()!.title}»:\n${location.origin}/g/${this.group()}/ticket/${this.expense()}\nContraseña: ${password}`;
-      if (typeof navigator.share === 'function') await share(text); else { await copy(text); this.toast.show('Mensaje copiado: pégalo donde quieras'); }
+      const { password } = await get<{ password: string }>(`/groups/${this.group()}/invitation`), text = `Apúntate a lo tuyo en «${this.ticket()!.title}»:\n${origin()}/g/${this.group()}/ticket/${this.expense()}\nContraseña: ${password}`;
+      if (canShare) await share(text); else { await copy(text); this.toast.show('Mensaje copiado: pégalo donde quieras'); }
     });
   }
 }

@@ -10,7 +10,7 @@ Entorno: WIKI_URL (def. http://localhost:4200), WIKI_API_TOKEN (def. se lee del 
 import json, os, re, subprocess, sys, urllib.error, urllib.request
 
 REPO, SLUG = 'DavidVerduin/ogacount', 'ogacount'
-PAGES = [('explicacion', 'wiki/explicacion.md', 'public'), ('tecnica', 'wiki/tecnica.md', 'public'),
+PAGES = [('explicacion', 'wiki/explicacion.md', 'public'), ('instalar', 'wiki/instalar.md', 'public'), ('tecnica', 'wiki/tecnica.md', 'public'),
          ('seguridad', 'docs/seguridad.md', 'private'), ('investigacion', 'docs/investigacion.md', 'private'), ('plan', 'docs/plan.md', 'private'), ('progreso', 'docs/progreso.md', 'private')]
 
 

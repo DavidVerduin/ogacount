@@ -7,7 +7,7 @@ import type { ForeignGroups } from '../../../../core/application/foreign.ts';
 import type { Groups } from '../../../../core/application/groups.ts';
 import type { Live } from '../../../../core/application/live.ts';
 import type { Actor } from '../../../../core/application/ports.ts';
-import { digits, object, oneOf, optional, text, type Shape } from '../../../../core/application/shape.ts';
+import { digits, integer, object, oneOf, optional, text, type Shape } from '../../../../core/application/shape.ts';
 import { usageReport, type UsageControl } from '../../../../core/application/usage.ts';
 import { keepToken, originOf, tokenOf } from './session.ts';
 import { channels, type Channel } from './stream.ts';
@@ -36,13 +36,14 @@ export interface Route {
   local?: boolean;
   run(x: Input): unknown;
 }
-export interface RouteDeps { groups: Groups; foreign: ForeignGroups; live: Live; access: AccessControl; usage: UsageControl; version: string; healthy: () => void; describe: () => unknown; }
+export interface RouteDeps { groups: Groups; foreign: ForeignGroups; live: Live; access: AccessControl; usage: UsageControl; version: string; /** Número de la última aplicación de Android publicada. Cero si no se sabe. */ apk: number; /** Distinto en cada arranque: si dos direcciones dicen el mismo, son el mismo servidor. */ run: string; healthy: () => void; describe: () => unknown; }
 const id = text({ max: 64 });
 
-export function routes({ groups, foreign, live, access, usage, version, healthy, describe }: RouteDeps): Route[] {
+export function routes({ groups, foreign, live, access, usage, version, apk, run, healthy, describe }: RouteDeps): Route[] {
   const G = '/groups/{group}', group = (x: Input) => x.params['group']!;
   return [
     { method: 'get', path: '/health', summary: 'Estado del servicio', response: object({ status: oneOf('ok'), version: text({ max: 20 }) }), run: () => { healthy(); return { status: 'ok', version }; } },
+    { method: 'get', path: '/version', summary: 'Última versión publicada de la aplicación de Android. `run` cambia en cada arranque: dos direcciones con el mismo son el mismo servidor', response: object({ apk: integer(0, MAX), run: id }), run: () => ({ apk, run }) },
     { method: 'get', path: '/openapi.json', summary: 'Esta descripción', response: { schema: { type: 'object' }, parse: (v) => v }, run: describe },
 
     { method: 'get', path: '/session', summary: 'Quién ha entrado', response: c.sessionInfo, run: (x) => access.info(x.viewer) },
