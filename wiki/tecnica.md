@@ -26,10 +26,17 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Datos:** SQLite. Los mismos tests pasan con una base en memoria, y así se demuestra que las reglas no dependen de ella.
 
 ## Importar de Tricount
-- **Quién sale a internet:** solo la puerta, y solo para leer un grupo por su código. La aplicación se lo pide y sigue sin salida. El código no se guarda en los registros ni se enseña: con él se abre el grupo original.
+- **Quién sale a internet:** solo la puerta, para leer un grupo por su código y para preguntar el cambio de un día. La aplicación se lo pide y sigue sin salida. El código no se guarda en los registros ni se enseña: con él se abre el grupo original.
 - **Cómo se traduce:** un adaptador convierte lo de Tricount en gastos normales, que pasan por las mismas reglas que lo apuntado a mano. Si algo no tiene la forma esperada, no adivina: lo dice y no guarda nada.
 - **El céntimo suelto:** lo decide el identificador de la línea, así que se busca uno que se lo dé a quien ya lo tenía. Comprobado con repartos aleatorios y con un grupo real.
 - **Un solo cambio:** la importación entera es un renglón del historial que nombra sus gastos. Deshacerla los borra, aunque alguien los haya corregido, y se puede volver atrás.
+
+## Otras monedas
+- **El cambio va dentro del gasto,** como dos enteros: «17211 yenes son 10000 céntimos». Vale igual para el cambio del día y para lo que cobró el banco, y no pierde decimales.
+- **Los importes se guardan en la moneda en que se pagó.** Los saldos usan el mismo gasto convertido: se convierte el total y las líneas se ajustan a él, así que nunca falta ni sobra un céntimo. Lo repartido entero sigue repartido entero.
+- **Cada moneda tiene sus decimales:** el yen ninguno y el dinar tunecino tres. Todo se calcula en la unidad más pequeña.
+- **De dónde sale el cambio:** la puerta pregunta a [Frankfurter](https://frankfurter.dev), que reúne lo que publican los bancos centrales. Fuera solo se envía la fecha: se piden todas las monedas y no se dice cuál interesa. El de un día pasado se recuerda.
+- **Al importar de Tricount** se usa el importe original si así todos quedan con lo que tenían. Si no, se queda en la moneda del grupo y el original va en la nota.
 
 ## Lo que se repite
 - **Una regla y gastos normales:** la regla vive en el grupo y dice cuándo toca la próxima vez. Cada vez que toca, el servidor apunta un gasto como cualquier otro. Por eso cambiarla no altera lo que ya hay.

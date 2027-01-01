@@ -139,7 +139,7 @@ export function tell(c: Change, cast: Cast): Story {
 
 /** El gasto de hoy con la moneda que tenía al hacerse `c`. `later`: los cambios que vinieron después, del más reciente al más antiguo. */
 export function atTheTime<T extends Pick<Expense, 'exchange'>>(expense: T, c: Pick<Change, 'expense'>, later: readonly Pick<Change, 'expense' | 'edits'>[]): T {
-  const next = later.flatMap((x) => (x.expense === c.expense ? x.edits : [])).findLast((e) => e.path[0] === 'exchange'); return next ? { ...expense, exchange: next.before as Exchange | null } : expense;
+  const next = later.flatMap((x) => (x.expense === c.expense ? x.edits : [])).filter((e) => e.path[0] === 'exchange').at(-1); return next ? { ...expense, exchange: next.before as Exchange | null } : expense;
 }
 /** Para elegir al deshacer: lo que otra persona cambió después de `c`. */
 export function disputes(c: Change, clashes: readonly Clash[], cast: Cast): Dispute[] {

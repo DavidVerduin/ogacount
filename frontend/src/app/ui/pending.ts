@@ -25,7 +25,7 @@ export class PendingSheet {
   constructor() { effect(() => { if (this.q.shown()) untracked(() => this.sheet().open()); }); }
   when(w: Waiting) { return `${w.place} · ${dayOf(w.at).toLowerCase()}, ${timeOf(w.at)}`; }
   /** Un gasto nuevo de un solo importe se puede volver a abrir tal como se escribió. */
-  draft({ command: c }: Waiting) { if (c.type !== 'expense.create' || c.expense.kind === 'transfer') return null; const e = { note: '', extras: [], ...c.expense } as unknown as ExpenseRecord; return isTicket(e) ? null : draftOf(e); }
+  draft({ command: c, currency = 'EUR' }: Waiting) { if (c.type !== 'expense.create' || c.expense.kind === 'transfer') return null; const e = { note: '', extras: [], ...c.expense } as unknown as ExpenseRecord; return isTicket(e) ? null : draftOf(e, currency); }
   async fix(w: Waiting) { writeDraft(w.group, 'nuevo', 0, this.draft(w)); await this.q.drop(w.command.id); this.sheet().close(); await this.router.navigate(['/g', w.group]); await this.router.navigate(['/g', w.group, 'gasto', 'nuevo']); }
   /** La página del gasto lleva a donde toque si es un ticket, un pago o ya no está. */
   go(w: Waiting) { this.sheet().close(); return this.router.navigate(['/g', w.group, 'ticket', expenseOf(w.command)]); }

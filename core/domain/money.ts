@@ -8,7 +8,8 @@ export const isAmount = (v: unknown): v is Cents => Number.isSafeInteger(v) && M
 
 /** Las que se pueden elegir, para un grupo o para un gasto. */
 export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'MXN', 'ARS', 'COP', 'PEN', 'BRL', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'RON', 'MAD', 'TRY', 'CAD', 'AUD', 'THB', 'JPY', 'KRW', 'CNY', 'HKD', 'TWD', 'SGD', 'INR', 'IDR', 'MYR', 'PHP', 'VND', 'ILS', 'HUF', 'ISK', 'NZD', 'ZAR', 'CLP', 'UYU', 'DOP', 'CRC', 'TND', 'EGP', 'AED', 'ALL', 'RSD', 'GEL'] as const;
-const DECIMALS: Record<string, number> = { JPY: 0, KRW: 0, VND: 0, ISK: 0, CLP: 0, TND: 3 };
+/** La rupia indonesia tiene céntimos en teoría: nadie los usa, y con ellos una noche de hotel no cabría en el importe máximo. */
+const DECIMALS: Record<string, number> = { JPY: 0, KRW: 0, VND: 0, IDR: 0, ISK: 0, CLP: 0, TND: 3 };
 export const decimalsOf = (currency: string): number => DECIMALS[currency] ?? 2;
 
 const formats = new Map<string, Intl.NumberFormat>();

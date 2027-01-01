@@ -78,7 +78,7 @@ export class Data {
     const c = { id: newId(), ...order } as Command, group = this.group()!; if (!onExpense(c)) return this.queue.direct(group.id, () => this.deliver(group.id, c)); // al grupo en el que se dio, aunque después se abra otro
     checkOpen(group); const now = this.shown().get(expenseOf(c)), { expense, edits } = decideExpense(group, now, c, Date.now());
     const text = tell({ id: c.id, seq: 0, at: 0, actor: { id: '', name: '', member: null }, type: c.type, expense: expense.id, title: expense.title, edits, undoes: null }, { members: group.members, currency: group.currency, expense, day: shortDay });
-    return (await this.queue.give({ group: group.id, place: group.name, text, command: c })) ?? { change: null, group, expense, waiting: c.id };
+    return (await this.queue.give({ group: group.id, place: group.name, currency: group.currency, text, command: c })) ?? { change: null, group, expense, waiting: c.id };
   }
   /** Un toque: se ve al momento y solo avisa si falla. */
   tap(order: Order) { return this.toast.try(() => this.order(order)); }

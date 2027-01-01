@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import type { Item } from '@core/domain/expense';
 import type { Member } from '@core/domain/group';
+import { decimalsOf } from '@core/domain/money';
 import { unitsOf } from '@core/domain/receipt';
 import { everyone, portion, type Share } from '@core/domain/split';
 import { plain, readAmount } from '../core/amount';
@@ -22,10 +23,10 @@ const same = (a?: Share, b?: Share) => a?.mode === b?.mode && a?.value === b?.va
 })
 export class LineEditor {
   /** La línea tal como estaba al abrir: se envía solo lo que se cambie aquí. */ readonly item = input.required<Item>(); readonly expense = input.required<string>();
-  readonly members = input.required<readonly Member[]>(); readonly weights = input.required<ReadonlyMap<string, number>>(); readonly currency = input('EUR'); readonly orders = output<LiveOrder[]>(); readonly cutting = output<LiveOrder>(); readonly removing = output<LiveOrder>();
-  readonly name = linkedSignal(() => this.item().name); readonly amount = linkedSignal(() => plain(this.item().amount)); readonly shares = linkedSignal(() => this.item().shares); readonly units = linkedSignal(() => Math.max(2, unitsOf(this.item().name).units)); readonly error = signal('');
+  readonly members = input.required<readonly Member[]>(); readonly weights = input.required<ReadonlyMap<string, number>>(); readonly currency = input('EUR'); private readonly decimals = computed(() => decimalsOf(this.currency())); readonly orders = output<LiveOrder[]>(); readonly cutting = output<LiveOrder>(); readonly removing = output<LiveOrder>();
+  readonly name = linkedSignal(() => this.item().name); readonly amount = linkedSignal(() => plain(this.item().amount, this.decimals())); readonly shares = linkedSignal(() => this.item().shares); readonly units = linkedSignal(() => Math.max(2, unitsOf(this.item().name).units)); readonly error = signal('');
   /** Un descuento de un producto va en negativo. */
-  readonly cents = computed(() => { const t = this.amount().trim().replace('−', '-'), n = readAmount(t.replace(/^-/, '')); return n === null ? null : t.startsWith('-') ? -n : n; });
+  readonly cents = computed(() => { const t = this.amount().trim().replace('−', '-'), n = readAmount(t.replace(/^-/, ''), this.decimals()); return n === null ? null : t.startsWith('-') ? -n : n; });
   readonly split = computed(() => portion(this.cents() ?? 0, this.shares(), this.item().id));
 
   save() {

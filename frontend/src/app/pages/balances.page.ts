@@ -5,6 +5,7 @@ import { breakdown, isTicket } from '@core/domain/expense';
 import { money } from '@core/domain/money';
 import type { ExpenseRecord } from '@core/application/ports';
 import { newId, type Order } from '../core/api';
+import { coinOf } from '../core/amount';
 import { Data } from '../core/data';
 import { missing } from '../core/describe';
 import { Here } from '../core/here';
@@ -42,7 +43,7 @@ export class BalancesPage implements OnInit {
   readonly people = computed(() => this.data.group()!.members.map((m) => ({ ...m, amount: this.balance().get(m.id) ?? 0 })).filter((m) => m.active || m.amount));
   /** Los de quien mira, primero. */
   readonly transfers = computed(() => { const me = this.me(), mine = (t: Transfer) => Number(t.from === me || t.to === me); return settle(this.balance()).sort((a, b) => mine(b) - mine(a)).map((t) => ({ ...t, text: t.from === me ? `Debes a ${this.name(t.to)}` : t.to === me ? `${this.name(t.from)} te debe` : `${this.name(t.from)} debe a ${this.name(t.to)}`, cash: this.cash(t.amount) })); });
-  readonly open = computed(() => this.data.expenses().filter((e) => isTicket(e)).map((e) => ({ id: e.id, title: e.title, missing: missing(breakdown(e), this.cash).join(' · ') })).filter((e) => e.missing));
+  readonly open = computed(() => this.data.expenses().filter((e) => isTicket(e)).map((e) => ({ id: e.id, title: e.title, missing: missing(breakdown(e), (c) => money(c, coinOf(e, this.data.group()!.currency))).join(' · ') })).filter((e) => e.missing));
   readonly pending = computed(() => { const skip = this.editing()?.id; return settle(balances(this.data.expenses().filter((e) => e.id !== skip), this.data.group()!.members.map((m) => m.id))); });
 
   constructor() {
