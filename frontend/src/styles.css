@@ -5,12 +5,15 @@
 :root{--bg:#f2f6f4;--surface:#ffffff;--raised:#e4ece8;--line:#c3d1ca;--text:#15231e;--muted:#4c5f57;--accent:#1f6f5c;--accent-ink:#ffffff;--out:#b3391f;--in:#1a6b3c;--warn:#855400;
   /* Lo que tapan las barras del móvil. En la aplicación de Android lo dice ScreenPlugin.kt; en el navegador, él mismo. */
   --top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
-  --r:18px;--shadow:0 1px 2px rgb(0 0 0/.06),0 8px 24px rgb(0 0 0/.06);--body:'Figtree Variable',system-ui,sans-serif;--display:'Bricolage Grotesque Variable','Figtree Variable',system-ui,sans-serif}
+  --r:18px;--edge:inset 0 0 0 1px color-mix(in srgb,var(--line) 50%,transparent);--shadow:0 1px 2px rgb(0 0 0/.06),0 8px 24px rgb(0 0 0/.06);--body:'Figtree Variable',system-ui,sans-serif;--display:'Bricolage Grotesque Variable','Figtree Variable',system-ui,sans-serif}
 *{box-sizing:border-box;margin:0}
 html{background:var(--bg);color:var(--text);font:100%/1.45 var(--body);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 body{min-height:100dvh;overscroll-behavior-y:contain}
 /* Al bajar, lo que pasa por detrás de la hora y la batería no se mezcla con ellas. */
 body::before{content:'';position:fixed;inset:0 0 auto;height:var(--top);background:var(--bg);z-index:3}
+/* El fondo es el eco de los tickets del icono: tres tiras que cuelgan de arriba y se apagan. Van de `--raised` a `--bg`, y todo lo que se lee sobre esos dos se lee también encima (`base.spec.ts`). No se mueve con la página. */
+:root{--e1:color-mix(in srgb,var(--raised) 90%,var(--bg));--e2:color-mix(in srgb,var(--raised) 62%,var(--bg));--e3:color-mix(in srgb,var(--raised) 34%,var(--bg))}
+body::after{content:'';position:fixed;z-index:-1;top:-40px;right:-70px;width:474px;aspect-ratio:474/460;transform:rotate(9deg);pointer-events:none;background:linear-gradient(90deg,var(--e3) 33%,var(--e2) 33% 67%,var(--e1) 67%);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 474 460'%3E%3Cpath d='M0 0V260l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14V0zM162 0V440l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14V0zM324 0V350l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14l12.5 14l12.5-14V0z'/%3E%3C/svg%3E") 0 0/100% 100%}
 h1,h2,h3,.num{font-family:var(--display);line-height:1.15;font-weight:700;letter-spacing:-.01em} h1{font-size:1.7rem} h2{font-size:1.2rem} h3{font-size:1rem}
 .num{font-variant-numeric:tabular-nums} a{color:var(--accent)}
 button,input,select,textarea{font:inherit;color:inherit} button{cursor:pointer;touch-action:manipulation}
@@ -21,7 +24,7 @@ button,input,select,textarea{font:inherit;color:inherit} button{cursor:pointer;t
 .btn.icon{width:48px;padding:0;flex:none;color:var(--text)}
 .field{display:grid;gap:.35rem} .field>span{font-size:.9rem;color:var(--muted);font-weight:500}
 .field input,.field select,.field textarea,.input{width:100%;min-height:48px;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text)}
-.panel{background:var(--surface);border-radius:var(--r);padding:1.1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;box-shadow:var(--shadow)}
+.panel{background:var(--surface);border-radius:var(--r);padding:1.1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;box-shadow:var(--edge),var(--shadow)}
 .page{max-width:720px;margin:0 auto;padding:.5rem 1rem 6rem;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-content:start}
 .check{display:flex;gap:.7rem;align-items:center;min-height:44px} .check input{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .muted{color:var(--muted)} .small{font-size:.88rem} .error{color:var(--out);font-weight:600} .grow{flex:1;min-width:0} .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .row{display:flex;gap:.7rem;align-items:center}

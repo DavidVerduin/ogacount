@@ -89,5 +89,10 @@ La misma interfaz, construida una vez, va dentro de la aplicación con Capacitor
 ## Tutoriales
 Los pasos son datos (`frontend/src/app/tour/steps.ts`) y señalan los controles de verdad. Al practicar, el ticket se calcula con las mismas funciones que un cambio real, pero la orden no se envía; en un gasto, se recupera lo que había. Una prueba recorre todos los pasos en móvil y ordenador: **al cambiar el nombre de un control o un `data-tour`, hay que revisarlos**.
 
+## El fondo
+Repite los tickets del icono: tres tiras que cuelgan de arriba y se apagan. Son CSS, sin ficheros aparte, y no se mueven con la página. Mezclan dos colores que cada tema ya tenía (`--raised` y `--bg`), así que un tema nuevo no tiene que definir nada. Una prueba calcula el contraste AA de todos los textos sobre los dos.
+
+![El grupo y los saldos, de día y de noche](capturas/T30-retoque.png)
+
 ## Accesibilidad
 Cada pantalla se comprueba en cada PR: reglas WCAG 2.2 AA, contraste en los seis temas, botones de al menos 44 píxeles y texto al 200 % sin que nada se salga.
