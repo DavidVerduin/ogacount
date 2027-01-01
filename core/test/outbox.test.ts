@@ -25,7 +25,8 @@ async function phone(app: Awaited<ReturnType<typeof scene>>['app'], actor: Actor
   const pull = async () => { const r = await app.read(GROUP); group = r.group; all = new Map(r.expenses.map((e) => [e.id, e])); };
   const send = (faults: Fault[]) => async (w: Waiting): Promise<Reply> => {
     const f = faults.shift() ?? 'bien'; if (f === 'no sale') return 'later';
-    try { const r = await app.execute(w.group, actor, w.command as Command); told.push([w.command.id, r.change ? 'guardada' : 'ya estaba así']); } catch (e) { if (!(e instanceof RuleError || e instanceof NotFoundError || e instanceof ConflictError)) throw e; if (f === 'bien') return { refused: e.message }; }
+    try { const r = await app.execute(w.group, actor, w.command as Command); if (r.change || f === 'bien') told.push([w.command.id, r.change ? 'guardada' : 'ya estaba así']); } // lo que no cambió nada no queda escrito: sin respuesta, no se sabe
+    catch (e) { if (!(e instanceof RuleError || e instanceof NotFoundError || e instanceof ConflictError)) throw e; if (f === 'bien') return { refused: e.message }; }
     return f === 'bien' ? 'ok' : 'later';
   };
   await pull();

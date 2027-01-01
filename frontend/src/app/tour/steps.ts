@@ -20,6 +20,7 @@ export const TOURS: Record<TourId, Step[]> = {
     { title: 'Cómo vas tú', text: 'Lo que te deben o lo que debes. Tócalo para ver cómo quedar en paz.', at: 'ui-expenses .sum' },
     { title: 'Los gastos', text: 'Toca uno para verlo o cambiarlo. Si es un ticket, ahí marcas lo que has tomado.', at: 'ui-expenses li' },
     { title: 'Busca', text: 'Por nombre, por persona, por importe o por lo que hay dentro de un ticket.', at: 'ui-expenses .search' },
+    { title: 'En qué se va', text: 'Cuánto lleváis en comida, en transporte… Por meses y por personas.', at: 'ui-expenses [aria-label="En qué se va"]' },
     { title: 'Todo se puede deshacer', text: 'En el historial está quién ha cambiado qué, también lo borrado.', at: 'page-group .hist' },
     { title: 'Ajustes del grupo', text: 'El reparto, las personas y la invitación. Ahí puedes repetir los tutoriales.', at: '[aria-label="Ajustes del grupo"]' },
   ],

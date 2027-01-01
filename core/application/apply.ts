@@ -11,9 +11,9 @@ import { ConflictError, found } from './errors.ts';
 import type { ExpenseRecord } from './ports.ts';
 
 /** Lo que el historial compara. Lo demás (número de cambio, fecha de alta…) no lo decide nadie. */
-export const expenseContent = ({ kind, title, date, note, exchange, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, exchange: exchange ?? null, payers, items, extras, deleted });
+export const expenseContent = ({ kind, title, date, note, category, exchange, payers, items, extras, deleted }: ExpenseRecord) => ({ kind, title, date, note, category: category ?? null, exchange: exchange ?? null, payers, items, extras, deleted });
 /** Un gasto antes de existir. */
-export const BLANK = { kind: 'expense', title: '', date: '', note: '', exchange: null, payers: [], items: [], extras: [], deleted: true };
+export const BLANK = { kind: 'expense', title: '', date: '', note: '', category: null, exchange: null, payers: [], items: [], extras: [], deleted: true };
 
 const NO_REPEAT = 'Ese gasto ya no se repite', NO_ITEM = 'Esa línea ya no existe', NO_MEMBER = 'Esa persona no está en el grupo';
 /** Cambia el elemento de la lista con ese `id`. */
@@ -53,8 +53,8 @@ export function defaultWeight(g: Group): number {
 }
 
 export function createExpense(c: CommandOf<'expense.create'>, g: Group, at: number): ExpenseRecord {
-  const { id, title, date, payers, kind = 'expense', note = '', items, extras = [], exchange } = c.expense, weights = weightsOf(g), all = () => everyone(weights.map((w) => [w.member, w.weight] as const));
-  return { id, kind, title, date, note, payers, items: items.map((i) => ({ ...i, shares: i.shares ?? all() })), extras, deleted: false, weights, createdAt: at, seq: 0, ...(exchange ? { exchange } : {}) };
+  const { id, title, date, payers, kind = 'expense', note = '', items, extras = [], exchange, category } = c.expense, weights = weightsOf(g), all = () => everyone(weights.map((w) => [w.member, w.weight] as const));
+  return { id, kind, title, date, note, payers, items: items.map((i) => ({ ...i, shares: i.shares ?? all() })), extras, deleted: false, weights, createdAt: at, seq: 0, ...(exchange ? { exchange } : {}), ...(category ? { category } : {}) };
 }
 
 export function applyToExpense(e: ExpenseRecord, c: ExpenseCommand, g: Group): ExpenseRecord {

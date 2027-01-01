@@ -18,7 +18,7 @@ test('la copia completa crea otro grupo igual, con sus saldos y su historial', a
 });
 test('la hoja de cálculo lleva cada gasto en un renglón y ninguna fórmula', async ({ page }) => {
   const g = await newGroup(page); await spend(g, '=1+1', 'ana', 3000); await spend(g, 'Cena; con "vino"', 'luis', 1500, { date: '2026-12-21' }); await page.goto(`${g.url}/ajustes`); const f = await download(page, 'Hoja de cálculo'); expect(f.name).toMatch(/^Ogacount - Viaje a Lisboa - \d{4}-\d\d-\d\d\.csv$/);
-  const l = f.text.split('\r\n'); expect(f.text.charCodeAt(0), 'marca de UTF-8: sin ella Excel rompe las tildes').toBe(0xfeff); expect(l[0]).toContain('Fecha;Tipo;Nombre;Importe;Moneda;Sin repartir;Pagó Ana;'); expect(l[1]).toBe("20/12/2026;Gasto;'=1+1;30,00;EUR;0,00;30,00;0,00;0,00;10,00;10,00;10,00;"); expect(l[2]).toMatch(/^21\/12\/2026;Gasto;"Cena; con ""vino""";15,00;/);
+  const l = f.text.split('\r\n'); expect(f.text.charCodeAt(0), 'marca de UTF-8: sin ella Excel rompe las tildes').toBe(0xfeff); expect(l[0]).toContain('Fecha;Tipo;Nombre;Importe;Moneda;Sin repartir;Pagó Ana;'); expect(l[1]).toBe("20/12/2026;Gasto;'=1+1;30,00;EUR;0,00;30,00;0,00;0,00;10,00;10,00;10,00;Otros;"); expect(l[2]).toMatch(/^21\/12\/2026;Gasto;"Cena; con ""vino""";15,00;/);
 });
 test('archivado se consulta y no se toca, en ninguna pantalla; quien lo tenga abierto lo ve al momento', async ({ page, browser }, info) => {
   const g = await newGroup(page), luz = await spend(g, 'Luz', 'ana', 3000), cena = uid(), p = await stranger(browser); await g.order({ type: 'expense.create', expense: { id: cena, title: 'Cena', date: '2026-12-21', payers: [{ member: 'ana', amount: null }], items: [{ id: uid(), name: 'Vino', amount: 900 }, { id: uid(), name: 'Pan', amount: 200, shares: [] }] } });

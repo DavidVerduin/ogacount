@@ -38,6 +38,11 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **De dónde sale el cambio:** la puerta pregunta a [Frankfurter](https://frankfurter.dev), que reúne lo que publican los bancos centrales. Fuera solo se envía la fecha: se piden todas las monedas y no se dice cuál interesa. El de un día pasado se recuerda.
 - **Al importar de Tricount** se usa el importe original si así todos quedan con lo que tenían. Si no, se queda en la moneda del grupo y el original va en la nota.
 
+## Categorías y estadísticas
+- El gasto solo guarda la categoría si alguien la elige. Si no, se deduce al mirarlo: primero, la que se eligió para otro gasto del grupo con el mismo nombre; si no, la primera palabra que esté en la lista de `core/domain/category.ts`. Mejorar esa lista mejora también los gastos viejos.
+- `stats()` hace todas las cuentas a partir de los gastos, en el dispositivo y también sin conexión. Una prueba con miles de grupos al azar comprueba que cada total es la suma exacta de sus gastos.
+- Lo pendiente con cada persona lo junta el servidor (`GET /people`): sale de los pagos que propone cada grupo, así que coincide con lo que dice cada uno. Se reconoce a la gente por su cuenta, nunca por el nombre, y solo se miran los grupos de quien pregunta.
+
 ## Lo que se repite
 - **Una regla y gastos normales:** la regla vive en el grupo y dice cuándo toca la próxima vez. Cada vez que toca, el servidor apunta un gasto como cualquier otro. Por eso cambiarla no altera lo que ya hay.
 - **Una sola vez:** el identificador del gasto sale de la regla y de la fecha. Aunque el servidor haya estado apagado, se reinicie a la mitad o lo intente dos veces, el de un día no se duplica. Si alguien lo borró, no vuelve.

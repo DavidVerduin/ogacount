@@ -75,8 +75,8 @@ export function groupService({ store, clock, calendar, publisher }: GroupDeps) {
     const erased = target.edits.filter((e) => e.path[0] === 'deleted');
     rule(erased.length || !now.deleted, 'Ese gasto está borrado');
     const { state, changed } = back(expenseContent(now), erased.length ? erased : target.edits);
-    const { exchange, ...rest } = shape.expense.parse({ ...now, ...state }, '');
-    return { group, expense: checked({ ...rest, ...(exchange ? { exchange } : {}) }, group), edits: changed, undoes: target.id };
+    const { exchange, category, ...rest } = shape.expense.parse({ ...now, ...state }, '');
+    return { group, expense: checked({ ...rest, ...(exchange ? { exchange } : {}), ...(category ? { category } : {}) }, group), edits: changed, undoes: target.id };
   }
 
   /** Una importación se deshace entera: sus gastos se borran, aunque alguien los haya corregido, y quien llegó con ella deja de participar. Deshacer eso lo devuelve todo como estaba. */

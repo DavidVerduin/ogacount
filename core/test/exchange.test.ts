@@ -77,7 +77,7 @@ test('deshacer un alta en otra moneda y recuperarla la deja igual; sin otra mone
 });
 test('la copia y la hoja de cálculo llevan el importe original', async () => {
   const t = await trip(); await t.dinner(); await t.run({ type: 'expense.edit', expense: 'ramen', changes: { exchange: { currency: 'JPY', from: 5000, to: 3000 } } }); const file = backup.parse(JSON.parse(JSON.stringify(await t.app.backup(GROUP))), ''), x = unpack(file, 'grupo-copiado-000000001'); assert.deepEqual(x.expenses.map((e) => e.exchange?.currency), [undefined, 'JPY']); assert.equal(x.changes.length, 3, 'con todo su historial');
-  const { group, expenses } = await t.app.read(GROUP), rows = toCsv(group, expenses).split('\r\n'); assert.match(rows[0]!, /;Importe original;Moneda original;Nota$/); assert.ok(rows.some((r) => r.startsWith('27/12/2026;Gasto;Ramen;30,00;EUR;0,00;30,00;') && r.endsWith(';5000;JPY;'))); assert.ok(rows.some((r) => r.includes('Cena') && r.endsWith(';;;')));
+  const { group, expenses } = await t.app.read(GROUP), rows = toCsv(group, expenses).split('\r\n'); assert.match(rows[0]!, /;Importe original;Moneda original;Categoría;Nota$/); assert.ok(rows.some((r) => r.startsWith('27/12/2026;Gasto;Ramen;30,00;EUR;0,00;30,00;') && r.endsWith(';5000;JPY;Bares y restaurantes;'))); assert.ok(rows.some((r) => r.includes('Cena') && r.endsWith(';;;Bares y restaurantes;')));
 });
 
 /** Un servicio de cambio de mentira. */

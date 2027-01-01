@@ -1,4 +1,5 @@
 /** Un gasto: lo que se pagó, dividido en líneas. Un gasto normal es un gasto de una sola línea. */
+import type { Category } from './category.ts';
 import { isDate } from './dates.ts';
 import { checkExchange, convert, convertAll, type Exchange } from './exchange.ts';
 import { decimalsOf, isAmount, money, type Cents } from './money.ts';
@@ -13,7 +14,7 @@ export interface Item { id: string; name: string; amount: Cents; shares: Share[]
 /** Lo que va aparte de las líneas. `shares` a `null`: según lo que ha consumido cada uno. */
 export interface Extra { id: string; kind: 'tip' | 'tax' | 'discount'; amount: Cents; shares: Share[] | null; }
 /** `income`: dinero que entra al grupo y se reparte. `transfer`: alguien le paga a otro. Con `exchange`, todos los importes están en esa moneda. */
-export interface Expense { id: string; kind: 'expense' | 'income' | 'transfer'; title: string; date: string; note: string; payers: Payer[]; items: Item[]; extras: Extra[]; exchange?: Exchange | null | undefined; }
+export interface Expense { id: string; kind: 'expense' | 'income' | 'transfer'; title: string; date: string; note: string; payers: Payer[]; items: Item[]; extras: Extra[]; exchange?: Exchange | null | undefined; /** Elegida a mano. Sin ella, se deduce del nombre. */ category?: Category | null | undefined; }
 
 export const MAX_ITEMS = 200, MAX_EXTRAS = 10, MAX_NAME = 80, MAX_NOTE = 500;
 const EXTRA_NAMES = { tip: 'Propina', tax: 'Impuesto', discount: 'Descuento' } as const;

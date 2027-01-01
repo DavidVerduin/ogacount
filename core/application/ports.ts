@@ -1,4 +1,5 @@
 /** Puertos de salida: lo que la aplicación necesita del exterior. Cada adaptador de `backend/` cumple uno. */
+import type { Category } from '../domain/category.ts';
 import type { Expense } from '../domain/expense.ts';
 import type { Group, Weight } from '../domain/group.ts';
 import type { Edit } from '../domain/patch.ts';
@@ -96,8 +97,8 @@ export interface RateSource { on(date: string): Promise<RateTable>; }
 
 /** Un grupo leído de otra aplicación. Importes siempre en positivo: el signo lo dice `kind`. */
 export interface Foreign { title: string; currency: string; members: { id: string; name: string; active: boolean }[]; entries: ForeignEntry[]; }
-/** `weight` a `null`: su parte se puso a mano. `at`: cuándo se apuntó. `remarks`: lo que aquí no tiene un sitio propio. `local`: lo mismo en la moneda en que se pagó, con las partes en el mismo orden. */
-export interface ForeignEntry { id: string; kind: Expense['kind']; title: string; remarks: string[]; date: string; at: number; payer: string; amount: number; shares: { member: string; amount: number; weight: number | null }[]; local?: { currency: string; amount: number; shares: number[] } | undefined; }
+/** `weight` a `null`: su parte se puso a mano. `at`: cuándo se apuntó. `remarks`: lo que aquí no tiene un sitio propio. `category`: la que tenía allí, si aquí hay una igual. `local`: lo mismo en la moneda en que se pagó, con las partes en el mismo orden. */
+export interface ForeignEntry { id: string; kind: Expense['kind']; title: string; remarks: string[]; date: string; at: number; payer: string; amount: number; shares: { member: string; amount: number; weight: number | null }[]; category?: Category | undefined; local?: { currency: string; amount: number; shares: number[] } | undefined; }
 /** Lee grupos de otra aplicación. Nunca escribe en ella. */
 export interface ForeignSource {
   /** Qué grupo es, a partir del enlace que se comparte. `null`: no es un enlace suyo. */

@@ -1,12 +1,14 @@
 /** Puerto `ForeignSource` sobre Tricount. Traduce lo que entrega la puerta; si algo no es como se espera, no adivina. */
 import { OutsideError } from '../../../../core/application/errors.ts';
 import type { Foreign, ForeignEntry, ForeignSource } from '../../../../core/application/ports.ts';
+import type { Category } from '../../../../core/domain/category.ts';
 import { isDate } from '../../../../core/domain/dates.ts';
 import { CURRENCIES, decimalsOf, isAmount, type Cents } from '../../../../core/domain/money.ts';
 import { MAX_WEIGHT } from '../../../../core/domain/split.ts';
 
 type Raw = Record<string, any>;
-const CATEGORIES: Record<string, string> = { TRAVEL: 'Viajes', ENTERTAINMENT: 'Ocio', GROCERIES: 'Supermercado', HEALTHCARE: 'Salud', INSURANCE: 'Seguros', RENT_AND_UTILITIES: 'Alquiler y facturas', FOOD_AND_DRINK: 'Comida y bebida', SHOPPING: 'Compras', TRANSPORT: 'Transporte', OTHER: 'Otros' };
+/** «Otros» no dice nada: mejor lo que sugiera el nombre. */
+const CATEGORIES: Record<string, Category> = { TRAVEL: 'travel', ENTERTAINMENT: 'fun', GROCERIES: 'market', HEALTHCARE: 'health', INSURANCE: 'home', RENT_AND_UTILITIES: 'home', FOOD_AND_DRINK: 'eat', SHOPPING: 'shopping', TRANSPORT: 'transport' };
 const KINDS = { NORMAL: 'expense', INCOME: 'income', BALANCE: 'transfer' } as const;
 
 const need = <T>(v: T | null | undefined | false, what: string): T => { if (v === null || v === undefined || v === false) throw new OutsideError(`Tricount ha cambiado la forma de dar sus datos y no se puede importar (${what})`); return v; };
@@ -36,8 +38,8 @@ export function parse(answer: unknown): Foreign | null {
     // Allí los gastos van en negativo. Uno en positivo es dinero que entra, y al revés.
     let sign = kind === 'expense' ? -1 : 1; if (sign * value < 0) { need(kind !== 'transfer', 'un pago'); kind = kind === 'expense' ? 'income' : 'expense'; sign = -sign; }
     const shares = need(Array.isArray(e['allocations']) && (e['allocations'] as Raw[]), 'un reparto').map((a) => ({ member: member(a['membership']), amount: sign * cents(a['amount']?.value) + 0, ratio: a['type'] === 'RATIO' ? Number(a['share_ratio']) : null }));
-    const whole = shares.every((s) => s.ratio === null || (Number.isSafeInteger(s.ratio) && s.ratio >= 0 && s.ratio <= MAX_WEIGHT)), category = e['category_custom'] || CATEGORIES[e['category']], local = e['amount_local'], foreign = !!local?.currency && local.currency !== e['amount']?.currency, paid = foreign && kind !== 'transfer' ? original(local, e['allocations'] as Raw[]) : undefined, other = foreign && !paid ? `${String(local.value).replace('-', '').replace('.', ',')} ${local.currency}` : '';
-    const base = { title: text(e['description'] ?? '', 'un nombre'), remarks: [...(category ? [`Categoría: ${category}`] : []), ...(other ? [`Importe original: ${other}`] : [])], date, at: Date.parse(`${String(e['created']).slice(0, 19).replace(' ', 'T')}Z`) || Date.parse(date), payer: member(e['membership_owned']), local: paid };
+    const whole = shares.every((s) => s.ratio === null || (Number.isSafeInteger(s.ratio) && s.ratio >= 0 && s.ratio <= MAX_WEIGHT)), own = e['category_custom'], category = own || kind === 'transfer' ? undefined : CATEGORIES[e['category']], local = e['amount_local'], foreign = !!local?.currency && local.currency !== e['amount']?.currency, paid = foreign && kind !== 'transfer' ? original(local, e['allocations'] as Raw[]) : undefined, other = foreign && !paid ? `${String(local.value).replace('-', '').replace('.', ',')} ${local.currency}` : '';
+    const base = { title: text(e['description'] ?? '', 'un nombre'), remarks: [...(own ? [`Categoría: ${own}`] : []), ...(other ? [`Importe original: ${other}`] : [])], date, at: Date.parse(`${String(e['created']).slice(0, 19).replace(' ', 'T')}Z`) || Date.parse(date), payer: member(e['membership_owned']), category, local: paid };
     if (kind !== 'transfer') return [{ ...base, id, kind, amount: sign * value + 0, shares: shares.map((s) => ({ member: s.member, amount: s.amount, weight: whole ? s.ratio : null })) }];
     // Un pago va de una persona a otra: si allí hay varias que cobran, son varios.
     return shares.filter((s) => s.amount && s.member !== base.payer).map((s, i) => ({ ...base, id: i ? `${id}-${i}` : id, kind, amount: s.amount, shares: [{ member: s.member, amount: s.amount, weight: 1 }] }));
