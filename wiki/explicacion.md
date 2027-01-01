@@ -107,6 +107,13 @@ Arriba, en el grupo, está lo que debes o te deben. Al tocarlo se abre «Saldos�
 
 Aquí solo se apuntan los pagos: el dinero lo movéis vosotros, en mano o por Bizum.
 
+## Parejas y familias
+Si dos o más pagáis de la misma cuenta, en los ajustes del grupo toca «Unir personas». Desde entonces contáis como uno al liquidar: no se propone ningún pago entre vosotros, y los demás ven lo que os deben o les debéis entre todos.
+
+- **Cada cual conserva lo suyo:** sus líneas, su parte y su saldo. En «Saldos» salen los de cada uno y la suma.
+- **Da igual quién pague:** si lo que debéis lo paga cualquiera de los dos, quedáis en paz.
+- **Separaros** os devuelve exactamente a los saldos de antes. Los gastos no cambian nunca.
+
 ## Historial y deshacer
 El reloj de arriba, en el grupo, abre todo lo que ha cambiado: quién, cuándo, lo de antes y lo de ahora. A quien participa sin cuenta se le distingue.
 

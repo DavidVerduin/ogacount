@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { balances } from '@core/domain/balance';
+import { balances, sumOf } from '@core/domain/balance';
 import { breakdown, inGroup, isTicket } from '@core/domain/expense';
-import { fold } from '@core/domain/group';
+import { fold, together } from '@core/domain/group';
 import { decimalsOf, money } from '@core/domain/money';
 import type { ExpenseRecord } from '@core/application/ports';
 import { coinOf, plain } from '../core/amount';
@@ -18,7 +18,7 @@ const PAGE = 60;
 /** Los gastos del grupo, por días y con lo que le toca a quien mira. */
 @Component({
   selector: 'ui-expenses', imports: [Dock, RouterLink, Icon, Standing], changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `@if (all().length) { <a class="panel sum" [routerLink]="['/g', group().id, 'saldos']"><ui-standing class="grow" [amount]="balance()" [currency]="currency()"/><span class="go">Ver saldos<ui-icon name="next"/></span></a>
+  template: `@if (all().length) { <a class="panel sum" [routerLink]="['/g', group().id, 'saldos']"><ui-standing class="grow" [amount]="balance()" [currency]="currency()" [many]="us().length > 1"/><span class="go">Ver saldos<ui-icon name="next"/></span></a>
       <div class="tools"><label class="search"><ui-icon name="search"/><span class="sr">Buscar gastos</span><input class="input" type="search" [value]="query()" (input)="find($any($event.target).value)" placeholder="Buscar" autocomplete="off" enterkeyhint="search"></label><a class="btn ghost icon" [routerLink]="['/g', group().id, 'estadisticas']" aria-label="En qué se va"><ui-icon name="chart"/></a></div>
       <p class="sr" role="status">{{ query().trim() ? found().length + (found().length === 1 ? ' gasto' : ' gastos') : '' }}</p>
       @for (d of days(); track d.date) { <section><h2>{{ d.name }}</h2><ul class="panel">@for (e of d.list; track e.id) { <li><a [routerLink]="e.link" [queryParams]="e.query"><b class="t">{{ e.title }}</b><b class="num r">{{ e.total }}</b><span class="small muted">{{ e.who }}@if (e.repeat) {&ngsp;<ui-icon name="repeat"/><span class="sr">, se repite</span>}</span><span class="small muted r">{{ e.mine }}</span>@if (e.missing) { <span class="small miss">{{ e.missing }}</span> }</a></li> }</ul></section> }
@@ -35,7 +35,7 @@ export class ExpenseList {
   private readonly name = (id: string) => this.data.members().get(id)?.name ?? 'Alguien';
   /** Lo último, primero. */
   readonly all = computed(() => [...this.data.expenses()].sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1)));
-  readonly balance = computed(() => balances(this.data.expenses(), []).get(this.me() ?? '') ?? 0);
+  /** Yo y quienes pagan conmigo. */ readonly us = computed(() => together(this.group().members, this.me() ?? '')); readonly balance = computed(() => sumOf(balances(this.data.expenses(), []), this.us()));
   /** Por nombre, nota, líneas, personas o importe, sin mirar tildes ni mayúsculas. */
   readonly found = computed(() => {
     const words = fold(this.query()).split(/\s+/).filter(Boolean); if (!words.length) return this.all();

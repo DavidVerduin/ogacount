@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { project } from '@core/application/outbox';
-import { balances } from '@core/domain/balance';
+import { balances, sumOf } from '@core/domain/balance';
+import { together } from '@core/domain/group';
 import { accessOf, online, post } from '../core/api';
 import { native } from '../core/native';
 import { Queue } from '../core/queue';
@@ -14,12 +15,12 @@ import { OpenLink } from '../ui/open-link';
 import { Standing } from '../ui/standing';
 import { Topbar } from '../ui/topbar';
 
-interface Row { id: string; name: string; currency: string; me: string | null; archived: boolean; people: number; balance: number; }
+interface Row { id: string; name: string; currency: string; me: string | null; archived: boolean; people: number; balance: number; /** El saldo es el de quienes pagan juntos. */ joint: boolean; }
 interface Debt { name: string; groups: { id: string; name: string; currency: string; amount: number }[]; }
 interface Gone { id: string; name: string; until: number; }
 @Component({
   selector: 'page-home', imports: [NgTemplateOutlet, RouterLink, Icon, OpenLink, Topbar, Standing], changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<ng-template #rows let-l><ul class="list">@for (g of l; track g.id) { <li><a class="panel" [routerLink]="['/g', g.id]"><span class="grow"><b class="name">{{ g.name }}</b><span class="small muted">{{ g.people }} {{ g.people === 1 ? 'persona' : 'personas' }}</span></span><span class="end">@if (g.me) { <ui-standing [amount]="g.balance" [currency]="g.currency"/> } @else { <span class="small muted">Falta decir quién eres</span> }<ui-icon name="next"/></span></a></li> }</ul></ng-template>@if (groups(); as l) {
+  template: `<ng-template #rows let-l><ul class="list">@for (g of l; track g.id) { <li><a class="panel" [routerLink]="['/g', g.id]"><span class="grow"><b class="name">{{ g.name }}</b><span class="small muted">{{ g.people }} {{ g.people === 1 ? 'persona' : 'personas' }}</span></span><span class="end">@if (g.me) { <ui-standing [amount]="g.balance" [currency]="g.currency" [many]="g.joint"/> } @else { <span class="small muted">Falta decir quién eres</span> }<ui-icon name="next"/></span></a></li> }</ul></ng-template>@if (groups(); as l) {
     @if (l.length || s.user() || queue.count()) {
       <ui-topbar heading="Mis grupos">@if (!s.user()) { <a class="btn ghost" routerLink="/entrar">Entrar</a> }<a class="btn ghost icon" routerLink="/ajustes" aria-label="Ajustes"><ui-icon name="settings"/></a></ui-topbar>
       <main class="page">
@@ -52,7 +53,7 @@ export class HomePage {
   /** El saldo cuenta también lo que aún no se ha enviado. */
   private async current(g: Row): Promise<Row> {
     if (!g.me || (online() && !this.queue.of(g.id).length)) return g; const s = await recall<Snapshot>(groupKey(g.id)); if (!s) return g;
-    return { ...g, balance: balances([...project(s.group, new Map(s.expenses.map((e) => [e.id, e])), this.queue.all()).values()].filter((e) => !e.deleted), []).get(g.me) ?? 0 };
+    const us = together(s.group.members, g.me); return { ...g, joint: us.length > 1, balance: sumOf(balances([...project(s.group, new Map(s.expenses.map((e) => [e.id, e])), this.queue.all()).values()].filter((e) => !e.deleted), []), us) };
   }
   left(g: Gone) { const n = Math.max(1, Math.ceil((g.until - Date.now()) / 864e5)); return n === 1 ? 'Queda 1 día' : `Quedan ${n} días`; }
   async recover(g: Gone) { this.busy.set(true); await this.toast.try(async () => { await post(`/groups/${g.id}/recover`); await this.load(); }, 'Grupo recuperado'); this.busy.set(false); }

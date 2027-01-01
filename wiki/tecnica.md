@@ -50,6 +50,9 @@ La interfaz web no tiene privilegios: usa la misma API que podría usar un bot. 
 - **Las fechas se cuentan desde la primera,** no desde la anterior: así un 31 no se queda en 28 después de febrero.
 - **Las copias llegan en pausa:** si el grupo sigue abierto en el otro servidor, cada gasto se apuntaría en los dos.
 
+## Pagar juntos
+Cada persona puede llevar una `unit`; quienes tienen la misma se liquidan como uno. Los saldos siguen siendo de cada persona y no saben nada de esto: solo `settle()`, que propone los pagos, suma los de cada unión antes de emparejar. Por eso separar no tiene que recalcular nada. En los pagos propuestos va el primero de la unión, pero vale que pague cualquiera.
+
 ## Historial
 - Cada cambio guarda quién lo hizo, con qué nombre y si tenía cuenta, y los valores de antes y de después. Un gasto borrado se conserva, para poder recuperarlo.
 - Las frases que explican un cambio se escriben en `core`: otra aplicación puede usar las mismas.

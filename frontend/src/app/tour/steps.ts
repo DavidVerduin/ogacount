@@ -53,6 +53,7 @@ export const TOURS: Record<TourId, Step[]> = {
     { title: 'A vuestra manera', text: 'El reparto, las personas y la invitación. ¿Lo repasamos?' },
     { title: 'Reparto habitual', text: 'Si no pagáis todos lo mismo, dilo aquí y los gastos nuevos saldrán así.', at: 'ui-weights fieldset' },
     { title: 'Personas', text: 'Añade a quien falte. Quien ya no participe se puede quitar, y sus gastos se conservan.', at: 'page-group-settings .add' },
+    { title: 'Parejas y familias', text: 'Si dos pagan de la misma cuenta, únelos: se liquidan como uno y cada cual ve lo suyo.', at: 'page-group-settings [data-tour=juntos]' },
     { title: 'Invitar', text: 'El enlace y la contraseña. Se pueden enviar tantas veces como haga falta.', at: 'page-group-settings ui-invite' },
     { title: 'Descargar', text: 'Una hoja de cálculo con los gastos, para mirarlos en otro sitio.', at: 'page-group-settings [data-tour=hoja]' },
     { title: 'Archivar', text: 'Para cuando acabe el viaje: se puede consultar, pero no cambiar. Se reabre cuando queráis.', at: 'page-group-settings [data-tour=archivar]' },

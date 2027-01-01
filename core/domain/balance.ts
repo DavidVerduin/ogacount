@@ -1,5 +1,6 @@
 /** Saldos y liquidación. Los saldos no se guardan: salen siempre de los gastos. */
 import { breakdown, inGroup, type Expense } from './expense.ts';
+import { together, type Member } from './group.ts';
 import type { Cents } from './money.ts';
 
 /** Saldo de cada participante. Positivo: le deben. Negativo: debe. Suma siempre cero. */
@@ -34,13 +35,19 @@ export function account(expenses: readonly Expense[], member: string): Account {
   return out;
 }
 
+/** El saldo de varias personas juntas. */
+export const sumOf = (balance: ReadonlyMap<string, Cents>, ids: readonly string[]): Cents => ids.reduce((a, id) => a + (balance.get(id) ?? 0), 0);
+
+/** Entre quienes pagan juntos, da igual quién lo haga: va el primero de la lista. */
 export interface Transfer { from: string; to: string; amount: Cents; }
 /**
  * Pagos para quedar en paz: como mucho, uno menos que personas.
  * Se emparejan siempre en el orden de la lista y no de mayor a menor. Así, al hacer uno de los pagos, los demás no cambian.
+ * Con `members`, quienes pagan juntos cuentan como uno: lo que haya entre ellos no sale.
  */
-export function settle(balance: ReadonlyMap<string, Cents>): Transfer[] {
-  const debts = [...balance].filter(([, v]) => v < 0).map(([id, v]) => ({ id, left: -v })), credits = [...balance].filter(([, v]) => v > 0).map(([id, v]) => ({ id, left: v }));
+export function settle(balance: ReadonlyMap<string, Cents>, members: readonly Pick<Member, 'id' | 'unit'>[] = []): Transfer[] {
+  const sums = new Map<string, Cents>(); for (const [id, v] of balance) { const first = together(members, id)[0]!; sums.set(first, (sums.get(first) ?? 0) + v); }
+  const debts = [...sums].filter(([, v]) => v < 0).map(([id, v]) => ({ id, left: -v })), credits = [...sums].filter(([, v]) => v > 0).map(([id, v]) => ({ id, left: v }));
   const out: Transfer[] = [];
   for (let i = 0, j = 0; i < debts.length && j < credits.length;) {
     const d = debts[i]!, c = credits[j]!, amount = Math.min(d.left, c.left);

@@ -57,7 +57,7 @@ function narrator(edits: readonly Edit[], { members, repeats, expense, currency,
         if (part === 'shares') return member ? [`${who(member)} en ${THE[extra(id)]}`, share, 'no participa'] : [join(`Reparto de ${THE[extra(id)]}`), () => 'a medida', 'según lo que toma cada uno'];
         return part === 'amount' ? [name, cash, ''] : ['Tipo', extraName, ''];
       }
-      case 'members': return !part ? ['Persona', (v: Member) => v.name, 'no está'] : part === 'name' ? ['Nombre', quote, ''] : part === 'weight' ? [`Reparto habitual de ${who(id)}`, portion, ''] : [who(id), (v) => (v ? 'vuelve a participar' : 'ya no participa'), ''];
+      case 'members': return !part ? ['Persona', (v: Member) => v.name, 'no está'] : part === 'name' ? ['Nombre', quote, ''] : part === 'weight' ? [`Reparto habitual de ${who(id)}`, portion, ''] : part === 'unit' ? [who(id), () => 'paga junto a otros', 'paga por su cuenta'] : [who(id), (v) => (v ? 'vuelve a participar' : 'ya no participa'), ''];
       case 'repeats': return part === 'shares' && member ? [who(member), share, 'no participa'] : RULE[part as keyof typeof RULE];
       case 'payers': return ['Pagó', payers, 'nadie'];
       case 'date': return ['Fecha', day, 'sin fecha'];
@@ -126,6 +126,8 @@ export function tell(c: Change, cast: Cast): Story {
   if (!c.expense) {
     const added = c.edits.filter((e) => e.path[0] === 'members' && e.path.length === 2 && e.before === null).map((e) => (e.after as Member).name);
     if (c.edits.length === 1 && c.edits[0]!.path[0] === 'archived') return { head: c.edits[0]!.after ? 'Grupo archivado' : 'Grupo abierto de nuevo', details: [] };
+    const unit = c.edits.every((e) => e.path[2] === 'unit') ? c.edits : [], names = listed.format(unit.map((e) => n.who(e.path[1]!)));
+    if (unit.length > 1 && new Set(unit.map((e) => e.after)).size === 1) return { head: `${names} ${unit[0]!.after ? 'pagan juntos' : 'pagan por separado'}`, details: [] };
     return added.length === c.edits.length ? { head: `${some(added, 'Persona nueva', 'Personas nuevas')}: ${listed.format(added)}`, details: [] } : { head: c.undoes ? 'Deshecho un cambio en el grupo' : 'Cambio en el grupo', details: n.details() };
   }
   if (fresh) {

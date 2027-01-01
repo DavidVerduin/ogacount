@@ -139,7 +139,7 @@ export function groupService({ store, clock, calendar, publisher }: GroupDeps) {
     backup: (id: string): Promise<Backup> => store.atomic(async (tx) => pack({ group: found(await tx.group(id), NO_GROUP), expenses: await tx.expenses(id), changes: (await tx.changes(id, { limit: 1e9 })).reverse() }, clock.now())),
     balances: (id: string) => store.atomic(async (tx) => {
       const g = found(await tx.group(id), NO_GROUP), b = await balancesOf(tx, g);
-      return { balances: [...b].map(([member, amount]) => ({ member, amount })), transfers: settle(b) };
+      return { balances: [...b].map(([member, amount]) => ({ member, amount })), transfers: settle(b, g.members) };
     }),
     /** «¿Por qué debo esto?»: los gastos que forman el saldo de alguien, del más reciente al más antiguo. */
     statement: (id: string, member: string) => store.atomic(async (tx) => {

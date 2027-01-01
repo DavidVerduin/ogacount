@@ -1,6 +1,6 @@
 /** Quién entra y en qué grupos: cuentas, invitados con contraseña y administración. */
-import { settle } from '../domain/balance.ts';
-import { fold, type Group } from '../domain/group.ts';
+import { settle, sumOf } from '../domain/balance.ts';
+import { fold, together, type Group } from '../domain/group.ts';
 import { rule } from '../domain/rule.ts';
 import { unpack } from './backup.ts';
 import type { Account, Backup, Lobby, NewGroup, Signup } from './contract.ts';
@@ -157,8 +157,8 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
       for (const { group, member } of v ? (await tx.grantsOf(v.subject)).filter((g) => g.open) : []) {
         const g = found(await tx.group(group), NOT_IN), gate = await tx.gate(group);
         if (gate?.deletedAt != null) { if (gate.owner === v!.user?.id) deleted.push({ id: g.id, name: g.name, until: gate.deletedAt + RECOVER_DAYS * 864e5 }); continue; }
-        const balance = member ? (await balancesOf(tx, g)).get(member) ?? 0 : 0;
-        out.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', me: member, owner: await isOwner(tx, v!, group), archived: g.archived, people: g.members.filter((m) => m.active).length, balance });
+        const us = member ? together(g.members, member) : [], balance = us.length ? sumOf(await balancesOf(tx, g), us) : 0;
+        out.push({ id: g.id, name: g.name, currency: g.currency as 'EUR', me: member, owner: await isOwner(tx, v!, group), archived: g.archived, people: g.members.filter((m) => m.active).length, balance, joint: us.length > 1 });
       }
       return { groups: out, deleted };
     }),
@@ -167,10 +167,12 @@ export function accessService({ store, clock, ids, vault, policy }: AccessDeps) 
       const met = new Map<string, { called: string; id: string; name: string; currency: 'EUR'; amount: number }[]>(), abc = new Intl.Collator('es').compare;
       for (const { group, member: me } of v ? (await tx.grantsOf(v.subject)).filter((g) => g.open && g.member) : []) {
         const g = found(await tx.group(group), NOT_IN); if ((await tx.gate(group))?.deletedAt != null) continue;
-        const due = settle(await balancesOf(tx, g));
-        for (const { subject, member, open } of await tx.grantsIn(group)) {
-          const called = open && subject.startsWith('u:') && member !== me ? g.members.find((m) => m.id === member)?.name : undefined; if (!called) continue;
-          const amount = due.reduce((a, t) => a + (t.from === member && t.to === me ? t.amount : t.from === me && t.to === member ? -t.amount : 0), 0);
+        const due = settle(await balancesOf(tx, g), g.members), grants = (await tx.grantsIn(group)).filter((x) => x.open && x.subject.startsWith('u:')), us = together(g.members, me!);
+        /** De quienes pagan juntos responde el primero que tiene cuenta: así una deuda no sale dos veces. */
+        const face = (id: string) => together(g.members, id).find((x) => grants.some((y) => y.member === x));
+        for (const { subject, member } of grants) {
+          const called = member !== me ? g.members.find((m) => m.id === member)?.name : undefined; if (!called) continue;
+          const amount = due.reduce((a, t) => a + (us.includes(t.to) && face(t.from) === member ? t.amount : us.includes(t.from) && face(t.to) === member ? -t.amount : 0), 0);
           met.set(subject, [...(met.get(subject) ?? []), { called, id: g.id, name: g.name, currency: g.currency as 'EUR', amount }]);
         }
       }
