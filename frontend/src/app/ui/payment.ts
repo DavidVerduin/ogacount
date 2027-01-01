@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import type { Member } from '@core/domain/group';
+import { together, type Member } from '@core/domain/group';
 import { decimalsOf, money } from '@core/domain/money';
 import type { Transfer } from '@core/domain/balance';
 import { plain, readAmount } from '../core/amount';
@@ -22,7 +22,7 @@ export class PaymentForm {
   readonly from = linkedSignal(() => this.start().from ?? this.members()[0]?.id ?? ''); readonly to = linkedSignal(() => this.start().to ?? this.members().find((m) => m.id !== this.from())?.id ?? ''); readonly amount = linkedSignal(() => (this.start().amount ? plain(this.start().amount!, this.decimals()) : '')); readonly date = linkedSignal(() => this.start().date ?? today());
   /** Qué queda después, si es uno de los pagos sugeridos. */
   readonly after = computed(() => {
-    const due = this.pending().find((t) => t.from === this.from() && t.to === this.to())?.amount, paid = readAmount(this.amount(), this.decimals()); if (!due || !paid) return '';
+    const same = (a: string, b: string) => together(this.members(), a).includes(b), due = this.pending().find((t) => same(t.from, this.from()) && same(t.to, this.to()))?.amount, paid = readAmount(this.amount(), this.decimals()); if (!due || !paid) return '';
     return paid === due ? 'Con esto queda pagado del todo.' : paid < due ? `Quedarán ${money(due - paid, this.currency())} por pagar.` : `Son ${money(paid - due, this.currency())} más de lo que falta.`;
   });
   send() {

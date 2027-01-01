@@ -4,6 +4,9 @@ import { everyName, type Every } from '@core/domain/repeat';
 /** «+12,00 €» o «−12,00 €»: el signo se ve sin depender del color. */
 export const signed = (c: number, cash: (c: number) => string) => `${c > 0 ? '+' : c < 0 ? '−' : ''}${cash(Math.abs(c))}`;
 
+/** «Ana y Luis». */
+export const listed = (names: readonly string[]) => new Intl.ListFormat('es').format(names);
+
 type Names = (id: string) => string;
 /** «Pagaste tú», «Pagó Luis», «Pagaron Ana y Luis», «Pagaron 3». */
 export function whoPaid(e: Pick<Expense, 'kind' | 'payers' | 'items'>, me: string | null, name: Names): string {

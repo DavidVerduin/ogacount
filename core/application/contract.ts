@@ -35,7 +35,7 @@ const repeatId = text({ max: 50, pattern: /^[\w-]{1,50}$/ }), every = oneOf('wee
 const newRepeat = object({ id: repeatId, title: name, note: optional(note), every, from: date, until: optional(nullable(date)), payers, amount: integer(1, MAX_AMOUNT), shares: optional(nullable(shares)) });
 
 export const command = tagged({ id }, {
-  'group.edit': { changes: object({ name: optional(name), archived: optional(flag), members: optional(list(object({ id, name: optional(text({ max: MAX_MEMBER_NAME })), weight: optional(weight), active: optional(flag) }), MAX_MEMBERS)) }) },
+  'group.edit': { changes: object({ name: optional(name), archived: optional(flag), members: optional(list(object({ id, name: optional(text({ max: MAX_MEMBER_NAME })), weight: optional(weight), active: optional(flag), /** La misma para quienes pagan juntos. */ unit: optional(nullable(id)) }), MAX_MEMBERS)) }) },
   'member.add': { member: object({ id, name: text({ max: MAX_MEMBER_NAME }), weight: optional(weight) }) },
   /** Crea una regla o la cambia. `replaces`: la que termina el día antes de que empiece esta. */
   'repeat.set': { repeat: newRepeat, replaces: optional(repeatId) },
@@ -67,7 +67,7 @@ export type CommandOf<T extends Command['type']> = Extract<Command, { type: T }>
 export type GroupCommand = CommandOf<'group.edit' | 'member.add' | 'repeat.set' | 'repeat.pause' | 'repeat.remove'>;
 export type ExpenseCommand = Exclude<Command, GroupCommand | CommandOf<'expense.create' | 'change.undo'>>;
 
-const seq = integer(0, Number.MAX_SAFE_INTEGER), member = object({ id, name: text({ max: MAX_MEMBER_NAME }), weight, active: flag });
+const seq = integer(0, Number.MAX_SAFE_INTEGER), member = object({ id, name: text({ max: MAX_MEMBER_NAME }), weight, active: flag, unit: optional(nullable(id)) });
 const repeat: Shape<Repeat> = object({ id: repeatId, title: name, note, every, from: date, until: nullable(date), paused: flag, payers, amount: integer(1, MAX_AMOUNT), shares: nullable(shares), next: nullable(date) });
 const groupFields = { name, currency: oneOf(...CURRENCIES), createdAt: when, seq, archived: flag, members: list(member, MAX_MEMBERS), repeats: optional(list(repeat, MAX_REPEATS)) };
 export const group: Shape<Group> = object({ id: groupId, ...groupFields });
@@ -130,7 +130,7 @@ export const account = object({ id: text({ max: 64 }), username, displayName, ro
 export const sessionInfo = object({ user: nullable(account), canRegister: flag });
 /** Lo que se ve al entrar en un grupo. `taken`: otra persona ya ha dicho ser ese participante. `imported`: se trajo de otra aplicación, y se puede mirar si allí hay algo nuevo. */
 export const lobby = object({ id: groupId, name, me: nullable(id), owner: flag, imported: flag, members: list(object({ id, name: text({ max: MAX_MEMBER_NAME }), taken: flag }), MAX_MEMBERS) });
-export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, archived: flag, people: integer(0, MAX_MEMBERS), balance: cents }), 1000), deleted: list(object({ id: groupId, name, until: when }), 1000) });
+export const groupList = object({ groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), me: nullable(id), owner: flag, archived: flag, people: integer(0, MAX_MEMBERS), balance: cents, /** El saldo es el de quienes pagamos juntos. */ joint: flag }), 1000), deleted: list(object({ id: groupId, name, until: when }), 1000) });
 /** Lo pendiente con alguien, grupo a grupo. Positivo: me debe. El nombre es el que tiene en el primero. */
 export const debts = object({ people: list(object({ name: text({ max: MAX_MEMBER_NAME }), groups: list(object({ id: groupId, name, currency: oneOf(...CURRENCIES), amount: cents }), 1000) }), 1000) });
 export const invitation = object({ password: text({ max: 200 }) });

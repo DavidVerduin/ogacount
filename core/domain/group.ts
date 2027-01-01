@@ -5,8 +5,8 @@ import { checkRepeat, MAX_REPEATS, type Repeat } from './repeat.ts';
 import { rule } from './rule.ts';
 import { MAX_WEIGHT } from './split.ts';
 
-/** `weight` a cero: está en el grupo pero no entra en «Entre todos». `active` a falso: ya no participa; sus gastos se conservan. */
-export interface Member { id: string; name: string; weight: number; active: boolean; }
+/** `weight` a cero: está en el grupo pero no entra en «Entre todos». `active` a falso: ya no participa; sus gastos se conservan. `unit`: quienes tienen la misma pagan juntos y se liquidan como uno. */
+export interface Member { id: string; name: string; weight: number; active: boolean; unit?: string | null | undefined; }
 /** `seq` sube con cada cambio: con él se pide solo lo nuevo. `archived`: solo se puede consultar. `repeats`: los gastos que se repiten. */
 export interface Group { id: string; name: string; currency: string; createdAt: number; seq: number; archived: boolean; members: Member[]; repeats?: Repeat[] | undefined; }
 export interface Weight { member: string; weight: number; }
@@ -37,6 +37,10 @@ export function checkGroup(g: Group): void {
   for (const r of repeats) if (r.next !== null) checkRepeat(r, here, g.currency); // los que han terminado ya no cuentan con nadie
 }
 
+/** Con quién paga alguien, también él. Quien va por su cuenta, solo él. */
+export function together(members: readonly Pick<Member, 'id' | 'unit'>[], id: string): string[] {
+  const unit = members.find((m) => m.id === id)?.unit; return unit ? members.filter((m) => m.unit === unit).map((m) => m.id) : [id];
+}
 /** Coeficientes de quienes participan ahora. Cada gasto se queda con los que había al crearlo. */
 export const weightsOf = (g: Pick<Group, 'members'>): Weight[] => g.members.filter((m) => m.active).map((m) => ({ member: m.id, weight: m.weight }));
 
