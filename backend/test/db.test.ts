@@ -11,6 +11,10 @@ function folder(t: TestContext, files: Record<string, string>) {
   const add = (f: Record<string, string>) => { for (const [k, v] of Object.entries(f)) fs.writeFileSync(path.join(migrations, k), v); };
   add(files); return { file: path.join(dir, 'd', 'x.db'), migrations, add, copies: path.join(dir, 'd', 'backups') };
 }
+test('vaciar el diario espera a la transacción que esté a medias', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diario-')), file = path.join(dir, 'a.db'), db = openDb(file); t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let open!: () => void; const gate = new Promise<void>((r) => (open = r)), half = db.tx(async () => { db.run("INSERT INTO settings (key, value) VALUES ('a', '1')"); await gate; }); await new Promise((r) => setImmediate(r)); assert.ok(db.raw.isTransaction); const flushed = db.flush(); open(); await Promise.all([half, flushed]); assert.equal(fs.statSync(`${file}-wal`).size, 0);
+});
 test('las transacciones van de una en una y un fallo lo deshace todo', async () => {
   const db = openDb(':memory:'), put = (k: string) => db.run('INSERT INTO settings VALUES (?,?)', k, '1'), log: string[] = [];
   const slow = db.tx(async () => { log.push('a'); put('a'); await new Promise((r) => setTimeout(r, 20)); log.push('b'); });

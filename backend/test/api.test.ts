@@ -104,5 +104,5 @@ test('un fichero grande solo se lee si lo envía alguien con cuenta', async (t) 
 });
 test('pasado el plazo no queda ni rastro del grupo en el disco', async (t) => {
   const s = await scene(t); await s.ana.post(`/groups/${G}/commands`, { ...CENA, expense: { ...CENA.expense, title: 'Rastro-inconfundible' } }); const db = s.db, files = () => fs.readdirSync(s.dir).filter((f) => f.startsWith('ogacount.db')).map((f) => fs.readFileSync(path.join(s.dir, f)).includes('Rastro-inconfundible')); assert.ok(files().includes(true));
-  await s.ana.del(`/groups/${G}`); assert.equal(await s.access.purgeGroups(), 0); db.run('UPDATE gates SET deleted_at = ?', Date.now() - 31 * 864e5); assert.equal(await s.access.purgeGroups(), 1); db.flush(); assert.ok(!files().includes(true)); for (const x of ['groups', 'expenses', 'changes', 'gates', 'grants']) assert.equal(db.all(`SELECT * FROM ${x}`).length, 0, x);
+  await s.ana.del(`/groups/${G}`); assert.equal(await s.access.purgeGroups(), 0); db.run('UPDATE gates SET deleted_at = ?', Date.now() - 31 * 864e5); assert.equal(await s.access.purgeGroups(), 1); await db.flush(); assert.ok(!files().includes(true)); for (const x of ['groups', 'expenses', 'changes', 'gates', 'grants']) assert.equal(db.all(`SELECT * FROM ${x}`).length, 0, x);
 });
